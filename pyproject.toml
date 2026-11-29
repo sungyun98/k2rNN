@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "k2rnn"
+dynamic = ["version"]  # the CDI Workbench release (workbench.__version__)
+description = "Accurate non-iterative phase retrieval for time-resolved coherent diffraction imaging at X-ray free-electron lasers"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "BSD-2-Clause"
+license-files = ["LICENSE.txt", "LICENSES/*"]
+authors = [{ name = "Sung Yun Lee" }]
+dependencies = [
+    "torch>=2.4",
+    "timm>=1.0.20",
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "h5py>=3.8",
+    "phaseretrieval>=2.0",
+]
+
+[project.optional-dependencies]
+engine = ["tensorrt>=10.10", "nvidia-modelopt[onnx]", "onnx", "onnxruntime-gpu", "onnx-graphsurgeon", "cupy-cuda12x", "triton"]
+workbench = ["hdf5plugin", "scikit-learn", "scikit-image", "matplotlib", "pillow"]
+vlm = ["transformers>=5.0", "safetensors"]
+sheets = ["gspread", "google-auth"]
+dev = ["pytest", "ruff"]
+
+[project.urls]
+Homepage = "https://github.com/sungyun98/k2rNN"
+
+[tool.setuptools.packages.find]
+include = ["k2rnn*", "workbench*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "workbench.__version__" }
+
+[tool.setuptools.package-data]
+workbench = ["static/*", "assistant_guide.md"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# CDI Workbench: long UI and prompt texts on one line, and compact helper lambdas used in place
+"workbench/**" = ["E501", "E731", "B023", "B905"]

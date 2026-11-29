@@ -1,0 +1,30 @@
+# k2rNN weights and engine hosted on Google Drive (see README); k2rNN-S engines are in engines/
+pretrained/k2rnn.pt
+engines/k2rnn_fp16_ada.plan
+*.onnx
+
+# credentials (e.g. the Google service-account key of CDI Workbench)
+*credentials*.json
+*service_account*.json
+*service-account*.json
+*.key.json
+
+# CDI Workbench state and logs
+workbench_state/
+workbench_logs/
+
+# data, outputs and environments
+datasets/
+outputs/
+checkpoints/
+*.h5
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.ipynb_checkpoints/
+.ruff_cache/
+.pytest_cache/
