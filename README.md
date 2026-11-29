@@ -298,4 +298,4 @@ sets (EMNIST, CIFAR-100, NVIDIA Irregular Mask Dataset); please follow their ter
 
 ## Contact
 
-Sung Yun Lee (GitHub: [sungyun98](https://github.com/sungyun98))
+Sung Yun Lee, sungyun98@g.postech.edu
