@@ -6,6 +6,8 @@ forward pass, for time-resolved coherent diffraction imaging (CDI) at X-ray free
 Ewald-sphere curvature, a complex refractive index, partial coherence, background and detector
 artefacts and realistic masks, and it is applied to measured data without retraining.
 
+Paper: [arXiv:2611.39181](https://arxiv.org/abs/2611.39181) (see [Citation](#citation)).
+
 This repository contains:
 
 - the `k2rnn` package: the networks **k2rNN** and **k2rNN-S** (StarNet S1 and S4 backbones),
@@ -271,15 +273,19 @@ processing steps, the optional VLM and Google Sheets import, and how to add a de
 
 When using k2rNN, k2rNN-S, Diffraction model V2 or CDI Workbench, please cite:
 
-> To be updated: Accurate non-iterative phase retrieval for time-resolved coherent diffraction
-> imaging at X-ray free-electron lasers, *arXiv* (2026).
+> S. Y. Lee, E. Park, S. Kim, J. Choi, S.-P. Heo, J. Hwang, D. G. Jang, D. Nam, S. Kim, and C. Song,
+> Accurate non-iterative phase retrieval for time-resolved coherent diffraction imaging at X-ray
+> free-electron lasers, arXiv:2611.39181 (2026). <https://arxiv.org/abs/2611.39181>
 
 ```bibtex
-@article{k2rnn2026,
-  title   = {Accurate non-iterative phase retrieval for time-resolved coherent diffraction imaging at X-ray free-electron lasers},
-  author  = {To be updated},
-  journal = {arXiv preprint arXiv:To be updated},
-  year    = {2026}
+@misc{lee2026accuratenoniterativephaseretrieval,
+  title         = {Accurate non-iterative phase retrieval for time-resolved coherent diffraction imaging at X-ray free-electron lasers},
+  author        = {Lee, Sung Yun and Park, Eunyoung and Kim, Sinwoo and Choi, Jungchan and Heo, Seung-Phil and Hwang, Junha and Jang, Do Geun and Nam, Daewoong and Kim, Sangsoo and Song, Changyong},
+  year          = {2026},
+  eprint        = {2611.39181},
+  archivePrefix = {arXiv},
+  primaryClass  = {physics.app-ph},
+  url           = {https://arxiv.org/abs/2611.39181}
 }
 ```
 
