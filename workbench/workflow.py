@@ -64,6 +64,8 @@ WHY = {  # signature parts -> the reason shown
     "gain": "the gain of step 4 changed (step 4 ran in full)",
     "binning": "the binning changed",
     "model": "the model changed",
+    "labels5": "the labels that step 5 uses changed (Non-hit labels, hit labels on its non-hits, or White / Dark run "
+    "labels)",
     "encoder": "the vision encoder changed",
     "recon": "the reconstructions changed (step 6)",
     "index": "the index changed (step 1)",
@@ -76,6 +78,7 @@ WHY = {  # signature parts -> the reason shown
     "finals": "the chosen final (refined) images changed",
     "tree": "the delay-tree settings changed",
     "excess_sigma": "the no-excess threshold changed",
+    "method5": "the step-5 method changed",
 }
 # the upstream steps whose new result can change a step's result (for "after"): a new index (step 1) changes the cache's
 # runs, the conditions (7a, the tree), not the calibration or the centre
@@ -336,7 +339,13 @@ def signature(step, cfg, H) -> dict:
         }
     if step == "s5_hits":
         ph = jload(os.path.join(D, "photon_stats", "photon.json"), {}) or {}
-        return {"gain": ph.get("gain_raw_per_ph"), "binning": int(cfg.get("binning") or 2)}
+        return {
+            "gain": ph.get("gain_raw_per_ph"),
+            "binning": int(cfg.get("binning") or 2),
+            "labels5": H.LABELS5(cfg),
+            # None for the all-shot method, as the records made before the method could be chosen
+            "method5": None if H.METHOD5(cfg) == "dq_all" else H.METHOD5(cfg),
+        }
     if step == "s6_reconstruct":
         hs = jload(os.path.join(PD, "hits_summary.json"), {}) or {}
         return {"cache_dir": os.path.abspath(H.C(cfg)), "binning": (hs.get("summary") or {}).get("binning"),

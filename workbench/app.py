@@ -12,7 +12,8 @@ Tabs (static/index.html, app.js, imgview.js):
 - Groups: the groups of step 7 (representatives, names proposed by the assistant, default exclusion; keep / exclude),
   per case (fluence + delay) with the full-data groups or, optionally, the per-case grouping;
 - Hits: one hit at a time (reconstruction and pattern in interactive viewers), a strip of the hits of a group or a
-  selection in a chosen order (e.g. the recommendation's priority); Single / Multiple labels (keys S / M / C, arrows);
+  selection in a chosen order (e.g. the recommendation's priority); Single / Multiple / Non-hit labels (keys S / M / H /
+  C, arrows);
   the recommendations (+ step) from the labels;
 - Refine: iterative refinement of queued hits (``phaseretrieval``: GPS-R / GPS-F / HIO / RAAR) from k2rNN's output with
   an editable support and pattern mask; every trial is kept with its fitted <D>q / <RF>q until removed; a trial can be
@@ -112,8 +113,9 @@ SCHEMA = [
      "the photon cache of steps 3a / 3b (one HDF5 file per run); your hit labels are kept here too (labels_user.csv); "
      "empty: <data directory>/cache"),
     ("viewer_cache_dir", "Run viewer cache directory", "", "dir", None, "Data",
-     "the run viewer's own caches (its own calibration) and its labels (labels_viewer.csv); the steps never read this "
-     "directory: to use the viewer's labels, add labels_viewer.csv to the reference label files; empty: <data "
+     "the run viewer's own caches (its own calibration) and its labels (labels_viewer.csv); the steps never read its "
+     "caches; step 5 uses its labels at once (Single / Multiple always hits, Non-hit always background), the "
+     "recommendations and the delay tree once labels_viewer.csv is a reference label file; empty: <data "
      "directory>/viewer_cache"),
     ("raw_dir", "Raw data directories", [], "dirs", None, "Data",
      "directories that contain the run directories (read only); a run is taken from the first that has it"),
@@ -178,6 +180,10 @@ SCHEMA = [
      "the name of one processing of steps 5–7 and +: step 5 writes it (<data directory>/processing/<name>), the later steps add to "
      "it and the tabs show it; pick an earlier one to view it, or type a new name to process again without "
      "overwriting (the photon cache of step 3 is separate: the Cache directory)"),
+    ("hit_method", "Step 5 method", "dq_structure", "select", "@hit_methods", SEC5,
+     "how step 5 builds each run's background template and calls the hits (each choice has its own tooltip): "
+     "every shot outside the template's pool is a hit, so a cleaner pool means more hits; changing it marks "
+     "step 5 as outdated"),
     ("excess_sigma", "No-excess threshold (sigma)", 0.0, "float", None, SEC5,
      "step 6: a hit whose photons above the run template are ≤ this × √(template photons) is a non-hit (group −2)"),
     ("kmin_share", "Largest group share (k_min)", 0.2, "float", None, SEC5,
@@ -352,7 +358,8 @@ def GD(cfg) -> str:
     return gd
 
 
-# ---------- your hit labels: <cache>/labels_user.csv (series, run, shot, label Single / Multiple, time, source) -------
+# ---------- your shot labels: <cache>/labels_user.csv (series, run, shot, label Single / Multiple / Non-hit, time,
+# source) ------------------------------------------------------------------------------------------------------------
 LAB_LOCK = threading.Lock()
 LAB_UPDATE = threading.Lock()  # read-modify-write of the labels (requests run in threads)
 REPS_LOCK = threading.Lock()  # the node images and the tree comments
@@ -377,15 +384,26 @@ VLM_LOCK = (
 )  # one load of the VLM at a time (re-entrant: a reload unloads the old model under it)
 
 
+LABEL_TEXT = {1: "Single", 0: "Multiple", -1: "Non-hit"}
+
+
 def label_value(x) -> int:
-    """1 single / 0 multiple from "Single" / "Multiple" (also "Non-single" of older files; or 1 / 0)."""
-    return 1 if str(x).strip().lower() in ("1", "single") else 0
+    """1 single / 0 multiple / -1 non-hit from "Single" / "Multiple" / "Non-hit" (also "Non-single" of older files as
+    multiple, "Background" as non-hit; or 1 / 0 / -1)."""
+    t = str(x).strip().lower()
+    if t in ("1", "single"):
+        return 1
+    if t == "-1" or t.startswith(("non-hit", "nonhit", "background")):
+        return -1
+    return 0
 
 
 def label_text(x) -> str:
-    """A reference label as shown: "Non-single" (older files) and 0 read as "Multiple", 1 as "Single"; other texts
-    unchanged."""
+    """A reference label as shown: "Non-single" (older files) and 0 read as "Multiple", 1 as "Single", -1 and
+    "Background" as "Non-hit"; other texts unchanged."""
     t = str(x).strip()
+    if t == "-1" or t.lower().startswith(("background", "nonhit", "non-hit")):
+        return "Non-hit"
     if t == "0" or t.lower().startswith("non-single"):
         return (
             "Multiple" + t[len("non-single") :]
@@ -427,6 +445,79 @@ def _label_rows(cfg, f=None) -> dict:
         return dict(_CSV[f][1])
 
 
+RUN_LABELS = (
+    "White",
+    "Dark",
+)  # White: X-rays without sample (never a hit, no template); Dark: no X-rays (left out)
+
+
+def run_labels_file(cfg):
+    """The run labels (Run viewer's run table): next to your shot labels."""
+    return os.environ.get("CDI_WORKBENCH_RUN_LABELS") or os.path.join(C(cfg), "run_labels.csv")
+
+
+def read_run_labels(cfg) -> dict:
+    """``{(series, run): "White" | "Dark"}``."""
+    f, out = run_labels_file(cfg), {}
+    if os.path.exists(f):
+        with open(f, encoding="utf-8-sig", newline="") as fh:
+            for r in csv.DictReader(fh):
+                t = str(r.get("label", "")).strip().capitalize()
+                if t in RUN_LABELS:
+                    try:
+                        out[(r["series"].strip(), int(float(r["run"])))] = t
+                    except (KeyError, ValueError):
+                        continue
+    return out
+
+
+def write_run_labels(cfg, lab: dict):
+    """Writes the run labels (series, run, label, time); a label keeps its time unless it changed."""
+    f = inside_root(run_labels_file(cfg), cfg)
+    old = {}
+    if os.path.exists(f):
+        with open(f, encoding="utf-8-sig", newline="") as fh:
+            old = {
+                (r["series"], int(float(r["run"]))): (r["label"], r.get("time", ""))
+                for r in csv.DictReader(fh)
+            }
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    with open(f + ".tmp", "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["series", "run", "label", "time"])
+        for k, v in sorted(lab.items()):
+            w.writerow([k[0], k[1], v, old[k][1] if k in old and old[k][0] == v else now])
+    os.replace(f + ".tmp", f)
+
+
+_RUNPH: dict = {}
+
+
+def run_photons(cfg) -> tuple[dict, float | None]:
+    """The median photons per shot of every run (step 4) and the dark level of step 5 (1 % of the 90th percentile
+    over the unlabelled runs); ({}, None) before step 4."""
+    f = os.path.join(D(cfg), "photon_stats", "shots.csv")
+    if not os.path.exists(f):
+        return {}, None
+    rl = read_run_labels(cfg)
+    k = (W.stamp(f), tuple(sorted(rl.items())))
+    if _RUNPH.get("k") != k:
+        by = collections.defaultdict(list)
+        with open(f, newline="") as fh:
+            for r in csv.DictReader(fh):
+                try:
+                    by[(r["series"], int(r["run"]))].append(float(r["total_intensity_ph_thr0p5"]))
+                except (KeyError, ValueError):
+                    continue
+        free = [v for rk, vs in by.items() if rk not in rl for v in vs] or [
+            v for vs in by.values() for v in vs
+        ]
+        _RUNPH.update(k=k, med={rk: float(np.median(v)) for rk, v in by.items()},
+                      dark=0.01 * float(np.percentile(free, 90)) if free else None)  # fmt: skip
+    return _RUNPH["med"], _RUNPH["dark"]
+
+
 def read_labels(cfg, f=None) -> dict:
     return {k: v[0] for k, v in _label_rows(cfg, f).items()}
 
@@ -457,7 +548,7 @@ def write_labels(cfg, lab: dict, source: str | None = None, f=None):
                 same = k in old and old[k][0] == int(v)
                 t = old[k][1] if same and old[k][1] else now
                 src = old[k][2] if same else (source or (old[k][2] if k in old else "hits"))
-                w.writerow([*k.split("|"), "Single" if int(v) else "Multiple", t, src])
+                w.writerow([*k.split("|"), LABEL_TEXT[int(v)], t, src])
         os.replace(tmp, f)
 
 
@@ -501,7 +592,10 @@ def case_counts(cfg) -> list:
         if key in one:
             c[0] += 1
         # a multiple (yours, else the reference's)
-        elif user.get(key) == 0 or (key not in user and key in ref):
+        elif user.get(key) == 0 or (
+            key not in user
+            and label_text(str(ref.get(key, "")).split(": ")[-1]).startswith("Multiple")
+        ):
             c[1] += 1
     return [
         {"fluence": a, "delay": b, "singles": s_, "nonsingles": n, "hits": h}
@@ -550,8 +644,9 @@ STEPS = {  # id: (command, description); {placeholders} from the configuration
                        "them first)"),
     "s4_photons": (f"{PIPE}.photon_stats --cache {{cache_dir}} --workers {{workers}}",
                    "the global gain and the photons of every shot"),
-    "s5_hits": (f"{PIPE}.hits --name {{processing}} --binning {{binning}} --workers {{workers}}",
-                "per-run white-background templates; hits = the shots that are not background"),
+    "s5_hits": (f"{PIPE}.hits --name {{processing}} --method {{method5}} --binning {{binning}} --workers {{workers}} "
+                "--labels {labels5} --run-labels {run_labels5}",
+                "per-run background templates (Step 5 method); hits = the shots outside the background pool"),
     "s6_reconstruct": (f"{PIPE}.reconstruct --name {{processing}} --cache {{cache_dir}} --excess-sigma {{excess_sigma}}",
                        "k2rNN's reconstruction of every hit, its data consistency (<D>q, <RF>q), the real-space and "
                        "pattern embeddings"),
@@ -772,6 +867,9 @@ def _start_job(step, p, extra=None):
                                    "tree_aspect_cuts": shlex.quote(str(cfg.get("tree_aspect_cuts") or "auto")),
                                    "grouping_now": shlex.quote(os.path.basename(GD(cfg))),
                                    "labels": shlex.quote(recommend_labels(cfg) if step == "recommend" else labels_file(cfg)),
+                                   "labels5": shlex.quote(step5_labels(cfg) if step == "s5_hits" else ""),
+                                   "method5": qt(hit_method(cfg)),
+                                   "run_labels5": shlex.quote(run_labels_file(cfg) if step == "s5_hits" and os.path.exists(run_labels_file(cfg)) else ""),
                                    "excess_sigma": qt(float(cfg.get("excess_sigma") or 0.0)),
                                    **{f"{n}_{x}": qt(v) for n, w in (("rec", cfg.get("recommend_pattern_weight")), ("tree", cfg.get("tree_pattern_weight")))
                                       for x, v in zip(("features" if n == "rec" else "feat", "w2"), W.pattern_features(w))}})  # fmt: skip
@@ -921,7 +1019,12 @@ def job_list():
         for j in JOBS.values():
             rc = j["proc"].poll()
             finalize(j)
-            prog, last = progress_of(j["log"])
+            if rc is not None and "final_progress" in j:  # ended: its log no longer changes
+                prog, last = j["final_progress"]
+            else:
+                prog, last = progress_of(j["log"])
+                if rc is not None:
+                    j["final_progress"] = (prog, last)
             el = time.time() - j["start"]
             # ETA from the progress so far (the rate since the first report)
             if prog and rc is None and prog > 0.01:
@@ -984,7 +1087,14 @@ def start_task(kind, fn, *args, progress=False, vlm=False):
 
 
 # ---------- resources and options ----------------------------------------------------------------------------------
-def gpu_status():
+_GPU_SEEN = {"t": 0.0, "rows": []}  # the last nvidia-smi reading (`gpu_status` with max_age)
+
+
+def gpu_status(max_age: float = 0.0):
+    """Every GPU of the host from nvidia-smi; ``max_age`` > 0: a reading at most that many seconds old may be
+    reused (the polled displays; the GPU placements always read afresh)."""
+    if max_age > 0 and time.time() - _GPU_SEEN["t"] <= max_age:
+        return [dict(g) for g in _GPU_SEEN["rows"]]
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,compute_cap",
                               "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10).stdout  # fmt: skip
@@ -998,6 +1108,7 @@ def gpu_status():
                      "temp": float(t), "compute_cap": cc, "bf16": bf,
                      "precision": "native BF16: the models' BF16 parts in BF16" if bf
                      else "no native BF16: the models' BF16 parts cast up to FP32"})  # fmt: skip
+    _GPU_SEEN.update(t=time.time(), rows=rows)
     return rows
 
 
@@ -1007,7 +1118,7 @@ def resources(cfg):
         k, v = line.split(":")
         mem[k] = float(v.split()[0]) / 1024**2  # GiB
     du = shutil.disk_usage(D(cfg)) if os.path.isdir(D(cfg)) else None
-    return {"gpus": gpu_status(), "load": os.getloadavg(), "cpus": os.cpu_count(),
+    return {"gpus": gpu_status(max_age=3.0), "load": os.getloadavg(), "cpus": os.cpu_count(),
             "ram_used": mem["MemTotal"] - mem["MemAvailable"], "ram_total": mem["MemTotal"],
             "disk_free": du.free / 1024**4 if du else None, "disk_total": du.total / 1024**4 if du else None}  # fmt: skip
 
@@ -1021,6 +1132,26 @@ def log_columns(cfg):
         except Exception:  # noqa: BLE001
             pass
     return cols
+
+
+# fmt: off
+HIT_METHODS = [  # step 5 --method: (value, drop-down text, tooltip)
+    ("dq_structure", "⟨D⟩q + structure tests",
+     "Keeps the background template strictly clean at any hit rate: a shot joins the template's pool only if it "
+     "passes four tests against the template: ⟨D⟩q (shell-averaged Poisson deviance), the speckle correlation (fine "
+     "fringes, thin streaks), the radial-profile bump (rings and fringes, also of the first or higher order when the "
+     "zeroth is behind the beamstop) and the angular streak (streaks, narrow lobes). Every other shot is a hit. "
+     "The slowest; more shots are called hits than with ⟨D⟩q alone (later steps sort them)."),
+    ("dq_pool", "⟨D⟩q — pool threshold",
+     "⟨D⟩q alone, with a threshold estimated from the cleanest shots of every window (never looser than the "
+     "all-shot threshold). About as fast as CDI Workbench 1.0. Suited to data where most shots are backgrounds; "
+     "where most shots are weak hits, some can enter the background template and be subtracted from every shot "
+     "of their run."),
+    ("dq_all", "⟨D⟩q — all-shot threshold",
+     "⟨D⟩q alone, with one threshold from all shots: the method of CDI Workbench 1.0 (use it to reproduce earlier "
+     "results; without labels the same result as version 1.0). Where most shots are hits, the threshold fails and weak hits are taken for backgrounds."),
+]
+# fmt: on
 
 
 def options(cfg):
@@ -1063,10 +1194,10 @@ def options(cfg):
                  if f.endswith(".py") and f not in NOT_DETECTOR_CODES
                  and "def assemble" in open(os.path.join(pd, f)).read())  # fmt: skip
     cen = [f for f in (os.path.join(D(cfg), "beam_centre.json"),) if os.path.exists(f)]
-    gl = gpu_status()  # every GPU of the host
+    gl = gpu_status(max_age=3.0)  # every GPU of the host
 
     return {"processings": pr, "groupings": grp, "detectors": det, "centre_files": cen, "log_columns": log_columns(cfg),
-            "gpus": gl}  # fmt: skip
+            "gpus": gl, "hit_methods": [{"value": v, "text": t, "title": h} for v, t, h in HIT_METHODS]}  # fmt: skip
 
 
 NAME_RE = re.compile(
@@ -1333,8 +1464,8 @@ def recommend_rows(cfg) -> dict:
     """{key: (Single / Multiple, source)}: the reference labels and yours merged (yours take precedence on the same
     hit; between reference files the first listed wins)."""
     rows = {k: (v.split(": ")[-1], v.split(": ")[0]) for k, v in reference_labels(cfg).items()}
-    rows.update({k: ("Single" if v else "Multiple", "user") for k, v in read_labels(cfg).items()})
-    return rows
+    rows.update({k: (LABEL_TEXT[v], "user") for k, v in read_labels(cfg).items()})
+    return {k: v for k, v in rows.items() if label_text(v[0]) != "Non-hit"}  # non-hits are not hits
 
 
 _LH: dict = {}
@@ -1351,6 +1482,69 @@ def label_state(cfg) -> dict:
         _LH.update(k=k, h=W.jhash(sorted(rows.items())), both={"Single", "Multiple"} <= {label_text(v[0]) for v in rows.values()},
                    s=W.jhash(sg) if sg else "")  # fmt: skip
     return _LH
+
+
+def step5_rows(cfg) -> dict:
+    """{key: 1 hit (Single / Multiple) or -1 non-hit} for step 5: the reference labels (the first file wins), the run
+    viewer's (labels_viewer.csv, also when it is not a reference file: labels made on site count at once) and yours,
+    each later one taking precedence."""
+    out = {}
+    for k, v in reversed(list(reference_labels(cfg).items())):
+        out[k] = -1 if label_text(v.split(": ")[-1]) == "Non-hit" else 1
+    for f in (vlabels_file(cfg), None):
+        if f is None or os.path.exists(f):
+            out.update({k: (-1 if v == -1 else 1) for k, v in read_labels(cfg, f).items()})
+    return out
+
+
+def step5_labels(cfg) -> str:
+    """The labels of step 5 (`step5_rows`) as a CSV in the state directory: Single / Multiple shots are always hits,
+    Non-hit shots always background."""
+    os.makedirs(STATE, exist_ok=True)
+    f = f"{STATE}/labels_step5.csv"
+    with open(f, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["series", "run", "shot", "label"])
+        for k, v in sorted(step5_rows(cfg).items()):
+            w.writerow([*k.split("|"), "Non-hit" if v == -1 else "Single"])
+    return f
+
+
+_L5: dict = {}
+
+
+def hit_method(cfg) -> str:
+    """Step 5's --method from the configuration (an unknown value: the default)."""
+    m = cfg.get("hit_method") or "dq_structure"
+    return m if m in {v for v, *_ in HIT_METHODS} else "dq_structure"
+
+
+def step5_label_sig(cfg):
+    """The labels that change step 5's result, for its state: the Non-hit labels and the hit labels on its current
+    non-hits (the background pool and the other non-hits; a hit label on a shot that is already a hit changes
+    nothing); None if there are none (as before labels counted)."""
+    files = [labels_file(cfg), vlabels_file(cfg), run_labels_file(cfg)] + as_list(
+        cfg.get("reference_labels")
+    )
+    sh = os.path.join(PD(cfg), "shots.csv")
+    k = tuple((f, W.stamp(f)) for f in [*files, sh])
+    if _L5.get("k") != k:
+        rows = step5_rows(cfg)
+        nonhit = set()
+        if os.path.exists(sh):
+            nonhit = {
+                "|".join((r["series"], r["run"], r["shot"]))
+                for r in csv.DictReader(open(sh))
+                # a label applied in the last run counts too (a labelled hit is a hit then, so it would drop out)
+                if r.get("dark") == "0"
+                and (r.get("pool") == "1" or r.get("hit") == "0" or r.get("label") in ("1", "-1"))
+            }
+        rel = sorted((kk, v) for kk, v in rows.items() if v == -1 or kk in nonhit)
+        rel += [
+            (f"{rk[0]}|{rk[1]}", v) for rk, v in sorted(read_run_labels(cfg).items())
+        ]  # White / Dark runs
+        _L5.update(k=k, sig=W.jhash(rel) if rel else None)
+    return _L5["sig"]
 
 
 def recommend_labels(cfg) -> str:
@@ -1573,7 +1767,6 @@ def colormaps():
 
 # ---------- refinement -----------------------------------------------------------------------------------------------
 def refine_store(cfg):
-
     return CM.RefineStore(f"{STATE}/refine/{cfg.get('processing') or 'main'}")
 
 
@@ -2212,7 +2405,6 @@ METRIC_NOTES = {
 
 
 def export_record(cfg, key):
-
     d = need_data(cfg)
     kt = tuple(key.split("|"))
     i = d["pos"][kt]
@@ -2450,6 +2642,8 @@ def viewer_runs(cfg):
             lines += list(csv.DictReader(open(path, encoding="utf-8-sig", newline="")))
         except OSError as e:
             err.append(str(e))
+    rl = read_run_labels(cfg)
+    med, dark = run_photons(cfg)
     for r in lines:
         try:
             k = (r[cfg["log_col_series"]].strip(), int(float(r[cfg["log_col_run"]])))
@@ -2458,11 +2652,12 @@ def viewer_runs(cfg):
         if (filt and not any(f in k[0] for f in filt)) or k in seen:
             continue
         seen.add(k)
-        rows.append({"series": k[0], "run": k[1], "fluence": r.get(cfg["log_col_fluence"]),
+        rows.append({"series": k[0], "run": k[1], "fluence": r.get(cfg["log_col_fluence"]), "run_label": rl.get(k),
+                     "photons": med.get(k),
                      "delay": r.get(cfg["log_col_delay"]),
                      "cached": os.path.exists(os.path.join(C(cfg), f"{k[0]}_{int(k[1]):05d}.h5")),
                      "vcached": os.path.exists(os.path.join(V(cfg), f"{k[0]}_{int(k[1]):05d}.h5"))})  # fmt: skip
-    return {"runs": rows, "error": "; ".join(err) or None}
+    return {"runs": rows, "error": "; ".join(err) or None, "dark_level": dark}
 
 
 _LOGCOND: dict = {}
@@ -2503,7 +2698,6 @@ def viewer_centre(cfg, body, i=None, run_cache=True):
 
 
 def viewer_recon(cfg, body):
-
     v = viewer()
     b = int(body.get("binning", cfg["binning"]))
     idx = list(range(len(v.items))) if body.get("all") else [int(body["i"])]
@@ -2524,8 +2718,8 @@ def viewer_recon(cfg, body):
 
 # ---------- the assistant (Qwen3.5-9B) -----------------------------------------------------------------------------
 ACTIONS = {
-    "set_config": 'set a configuration value: {"key": ..., "value": ...}; the keys (label, default): '
-    + "; ".join(f"{k} ({lb}, {v!r})" for k, lb, v, *_ in SCHEMA),
+    "set_config": 'set a configuration value: {"key": ..., "value": ...}; the keys (label; the defaults in the '
+    "guide's Settings): " + "; ".join(f"{k} ({lb})" for k, lb, *_ in SCHEMA),
     "run_step": 'start a pipeline step: {"step": one of %s; for s7b_group_cases optionally "case": "<fluence>,<delay>" '
     '(one case; none: all cases); for s3b_cache_runs "runs": "<series>:<run>,..."}'
     % {k: STEP_TITLES.get(k, k) for k in STEPS},
@@ -2535,7 +2729,7 @@ ACTIONS = {
     "keep_groups": 'keep these groups of the current grouping (Groups tab): {"groups": [ids]}',
     "exclude_groups": 'exclude these groups of the current grouping (Groups tab): {"groups": [ids]}',
     "reset_selection": "back to the default exclusion: {}",
-    "label_hits": 'label hits: {"hits": ["series|run|shot", ...], "label": 1 (single) or 0 (multiple)} (clearing a label is not an action)',
+    "label_hits": 'label hits: {"hits": ["series|run|shot", ...], "label": 1 (single), 0 (multiple) or -1 (non-hit: a background for step 5)} (clearing a label is not an action)',
     "show_group": 'open a group in the Hits tab: {"group": id}',
     "refine_hits": 'queue hits for refinement: {"hits": ["series|run|shot", ...]}',
     "view_run": 'open runs in the run viewer: {"runs": [{"series": "...", "run": number}, ...]}',
@@ -2551,7 +2745,9 @@ SYSTEM = (
     '"actions" (several if asked; the user applies each one) and say in the reply what it does; leave "actions" '
     'empty ([]) only for questions. Each action is one object: "type" (an action name above) with its parameters '
     'beside it, e.g. {"type": "set_config", "key": "binning", "value": 3} or {"type": "run_step", "step": '
-    '"s5_hits"}.'
+    '"s5_hits"}.\n\nAbove all: use only the facts given (Current state, this guide, the user, the attached subject) '
+    "and never invent any; propose actions, never say that something runs or ran; name settings by their labels and "
+    "steps by number and title; answer in the user's language."
 )
 VLM: dict = {}
 
@@ -4375,7 +4571,8 @@ def state_text(p):
                          f"{nm.get('category', '-')}, {'kept' if g['group'] in keep else 'excluded'}, "
                          f"default {why}")  # fmt: skip
         nl = read_labels(p["config"])
-        lines.append(f"hit labels by the user: {len(nl)} ({sum(v == 1 for v in nl.values())} single); "
+        lines.append(f"shot labels by the user: {len(nl)} ({sum(v == 1 for v in nl.values())} single, "
+                     f"{sum(v == 0 for v in nl.values())} multiple, {sum(v == -1 for v in nl.values())} non-hit); "
                      f"recommendations: {'yes' if np.isfinite(d['p']).any() else 'not yet'}; "
                      f"hits queued for refinement: {len(p['selection'].get('refine', []))}")  # fmt: skip
     try:
@@ -5085,7 +5282,7 @@ def subject_context(cfg, subj) -> tuple:
                "these numbers, do not count pixels yourself).") if sz else ""  # fmt: skip
         return png([pat, h["view"]], ncol=2, size=256), (
             f"The attached image: hit {key} (fluence {fl:g}, delay {de:g}, group {int(d['group'][i])}, fitted <RF>q {h['q']['rq']:.2f}, "
-            f"<D>q {h['q']['dq']:.2f}, your label {'single' if lab == 1 else 'multiple' if lab == 0 else 'none'}): left its "
+            f"<D>q {h['q']['dq']:.2f}, your label {LABEL_TEXT.get(lab, 'none').lower()}): left its "
             "background-subtracted diffraction pattern on the measured bins (log grey, log(1 + photons) scaled to its maximum; "
             "masked bins black), right the model's reconstruction (the 64 x 64 pixel window, min-cut placement, linear grey; "
             "shown 4 x enlarged)." + szt)  # fmt: skip
@@ -5295,8 +5492,11 @@ def apply_action(p, act):
     elif t == "label_hits":
         with LAB_UPDATE:
             lab = read_labels(p["config"])
+            v = int(act.get("label", 1))
+            if v not in LABEL_TEXT:
+                raise ValueError(f"label {v}: 1 (single), 0 (multiple) or -1 (non-hit)")
             for h in act.get("hits", []):
-                lab[check_key(h)] = int(act.get("label", 1))
+                lab[check_key(h)] = v
             write_labels(p["config"], lab)
     elif t == "refine_hits":
         sel["refine"] = list(
@@ -5323,7 +5523,7 @@ def apply_action(p, act):
 # ---------- the steps' state and "Run the needed steps" --------------------------------------------------------
 H = types.SimpleNamespace(
     D=D, C=C, V=V, PD=PD, GD=GD, centre_path=centre_path, as_list=as_list, labels_file=labels_file,
-    vlabels_file=vlabels_file, STATE=STATE, LOGS=LOGS, PROJECT=PROJECT, ENCODER=encoder_path, MODEL=lambda cfg: [os.path.abspath(CM.model_path(cfg)), (W.stamp(CM.model_path(cfg)) or [None, None])[1]],
+    vlabels_file=vlabels_file, STATE=STATE, LOGS=LOGS, PROJECT=PROJECT, ENCODER=encoder_path, LABELS5=step5_label_sig, METHOD5=hit_method, MODEL=lambda cfg: [os.path.abspath(CM.model_path(cfg)), (W.stamp(CM.model_path(cfg)) or [None, None])[1]],
     keep_hash=lambda cfg: W.jhash([load_project()["selection"].get(x) for x in ("keep", "exclude", "for")]),
     NUM=STEP_NUMBERS, labels_hash=lambda cfg: label_state(cfg)["h"], labels_both=lambda cfg: label_state(cfg)["both"],
     singles_hash=lambda cfg: label_state(cfg)["s"],
@@ -5579,7 +5779,24 @@ class Handler(BaseHTTPRequestHandler):
             500, {"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-2000:]}
         )
 
+    def _foreign(self) -> bool:
+        """A request that does not come from the Workbench page on this computer: with the server bound to a
+        loopback address, the Host (DNS rebinding) and, if sent, the Origin (another web page in the same browser)
+        must be localhost / 127.0.0.1 / ::1."""
+        if not LOCAL_ONLY[0]:
+            return False
+        local = {"localhost", "127.0.0.1", "::1"}
+        h = self.headers.get("Host")  # a browser always sends it
+        if h and urlparse("//" + h).hostname not in local:
+            return True
+        o = self.headers.get("Origin")  # "null" too: a sandboxed frame of another page
+        return bool(o) and urlparse(o).hostname not in local
+
     def do_POST(self):  # noqa: C901
+        if self._foreign():
+            return self._send(
+                403, {"error": "only the Workbench page on this computer may use this server"}
+            )
         try:
             n = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(n) or b"{}")
@@ -5662,6 +5879,24 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 return self._send(200, r)
             # kept in <cache>/labels_user.csv; the run viewer's in <viewer cache>/labels_viewer.csv
+            if (
+                u == "/api/run_label"
+            ):  # White / Dark background runs (Run viewer's run table); None clears
+                lab = body.get("label")
+                if lab is not None and lab not in RUN_LABELS:
+                    raise ValueError(f"a run label is one of {RUN_LABELS} or none, not {lab!r}")
+                with LAB_UPDATE:
+                    rl = read_run_labels(cfg)
+                    for x in body.get("runs") or []:
+                        k = (str(x["series"]).strip(), int(x["run"]))
+                        if not k[0] or any(c in k[0] for c in ',\n\r"'):
+                            raise ValueError(f"not a series name: {k[0]!r}")
+                        if lab is None:
+                            rl.pop(k, None)
+                        else:
+                            rl[k] = lab
+                    write_run_labels(cfg, rl)
+                return self._send(200, {"ok": True, "n_run_labels": len(rl)})
             if u == "/api/label":
                 lf = vlabels_file(cfg) if body.get("source") == "viewer" else None
                 keys = [check_key(k) for k in (body.get("keys") or [body.get("key")])]
@@ -5670,8 +5905,12 @@ class Handler(BaseHTTPRequestHandler):
                     for k in keys:
                         if body.get("label") is None:
                             labels.pop(k, None)
-                        else:
+                        elif int(body["label"]) in LABEL_TEXT:
                             labels[k] = int(body["label"])
+                        else:
+                            raise ValueError(
+                                "label: 1 (single), 0 (multiple), -1 (non-hit) or null"
+                            )
                     write_labels(cfg, labels, body.get("source", "hits"), lf)
                 return self._send(200, {"ok": True, "n_labels": len(labels)})
             if u == "/api/jobs/clear":
@@ -5979,6 +6218,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._err(e)
 
     def do_GET(self):  # noqa: C901
+        if self._foreign():
+            return self._send(
+                403, {"error": "only the Workbench page on this computer may use this server"}
+            )
         try:
             u = urlparse(self.path)
             qs = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -6105,11 +6348,15 @@ class Handler(BaseHTTPRequestHandler):
                 pr = d["p"][idx]
                 labels = read_labels(cfg)
                 finals = refine_store(cfg).finals()
-                lab = np.array([labels.get("|".join(d["keys"][i]), -1) for i in idx])
+                lab = [labels.get("|".join(d["keys"][i])) for i in idx]  # None: not labelled
                 order = qs.get("order", "group")
                 refl = reference_labels(cfg)
                 done = np.array(
-                    [lab[j] >= 0 or "|".join(d["keys"][i]) in refl for j, i in enumerate(idx)], int
+                    [
+                        lab[j] is not None or "|".join(d["keys"][i]) in refl
+                        for j, i in enumerate(idx)
+                    ],
+                    int,
                 )  # labelled hits last in the priority orders
                 if order == "uncertain":
                     o = np.lexsort((np.nan_to_num(np.abs(pr - 0.5), nan=9.0), done))
@@ -6385,6 +6632,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._err(e)
 
 
+LOCAL_ONLY = [True]  # main: bound to a loopback address (`Handler._foreign`)
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=f"{APP_NAME}: a local web GUI for single-shot CDI data"
@@ -6408,6 +6658,11 @@ def main():
         "has no authentication: do not bind it to a public address",
     )
     a = ap.parse_args()
+    LOCAL_ONLY[0] = a.host in (
+        "127.0.0.1",
+        "localhost",
+        "::1",
+    )  # then requests from elsewhere are refused
     set_dirs(a.state, a.logs)
     os.makedirs(STATE, exist_ok=True)
     os.makedirs(LOGS, exist_ok=True)

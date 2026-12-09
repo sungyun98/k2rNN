@@ -57,6 +57,7 @@ File layout of the data directory (step numbers as in the GUI)
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import importlib.util
 import json
@@ -65,6 +66,21 @@ import os
 DETECTORS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "detectors")
 DEFAULT_DETECTOR = "jf4m_palxfel_v3"  # the latest bundled detector code
 DEFAULT_LOG_COLS = {"series": "Prefix", "run": "Run #", "fluence": "Fluence", "delay": "Delay"}
+
+
+@contextlib.contextmanager
+def atomic_open(path: str, mode: str = "w", **kw):
+    """A file written whole or not at all: written to ``<path>.tmp`` and renamed when the block ends without an
+    error, so a step killed while writing leaves its earlier output (the steps' state takes an existing output as
+    done)."""
+    tmp = f"{path}.tmp"
+    try:
+        with open(tmp, mode, **kw) as fh:
+            yield fh
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def _split(value: str | None) -> list[str]:

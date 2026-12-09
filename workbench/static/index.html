@@ -89,6 +89,7 @@
       <div class="row" style="margin:6px 0 10px">
         <button class="b labbtn" id="bS" onclick="labelCur(1)">Single <span class="kbd">S</span></button>
         <button class="b labbtn" id="bN" onclick="labelCur(0)">Multiple <span class="kbd">M</span></button>
+        <button class="b labbtn" id="bX" onclick="labelCur(-1)" title="not a hit (background only): never taken as a hit, and used for the background templates of step 5">Non-hit <span class="kbd">H</span></button>
         <button class="b" onclick="labelCur(null)">Clear <span class="kbd">C</span></button>
       </div>
       <div id="hrec" class="mute"></div>
@@ -197,6 +198,7 @@
   <div class="card row"><span class="mute">label the shown shot (run viewer labels, <span id="vlabfile"></span>):</span>
     <button class="b labbtn" id="vS" onclick="viewerLabel(1)">Single <span class="kbd">S</span></button>
     <button class="b labbtn" id="vN" onclick="viewerLabel(0)">Multiple <span class="kbd">M</span></button>
+    <button class="b labbtn" id="vX" onclick="viewerLabel(-1)" title="not a hit (background only): used for the background templates of step 5; Single and Multiple shots are always hits">Non-hit <span class="kbd">H</span></button>
     <button class="b" onclick="viewerLabel(null)">Clear <span class="kbd">C</span></button>
     <button class="b sm" id="vuselab" onclick="useViewerLabels()" title="add labels_viewer.csv to the reference label files of the configuration: the delay tree and the queue then take its singles (your Hits labels take precedence)">Use as reference labels</button>
     <span class="mute" id="vlab"></span><span class="mute"><span class="kbd">←</span><span class="kbd">→</span> previous / next shot</span></div>

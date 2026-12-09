@@ -144,7 +144,8 @@ def main():
         "minutes": (time.time() - t0) / 60,
     }
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-    json.dump({"summary": summary, "runs": out_runs, "shots": rows}, open(a.out, "w"))
+    with P.atomic_open(a.out) as fh:
+        json.dump({"summary": summary, "runs": out_runs, "shots": rows}, fh)
     print(json.dumps(summary, indent=1), flush=True)
 
 

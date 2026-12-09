@@ -305,32 +305,33 @@ def group(a):
     name = grouping_name(a.pattern_weight, a.pattern_prep)
     gd = P.grouping_dir(a.name, name)
     os.makedirs(gd, exist_ok=True)
-    with open(f"{gd}/groups.csv", "w", newline="") as f:
+    with P.atomic_open(f"{gd}/groups.csv", newline="") as f:
         w = csv.writer(f)
         w.writerow(["series", "run", "shot", "group"])
         w.writerows([*kk, int(c)] for kk, c in zip(keys, lab))
-    json.dump(
-        {
-            "grouping": name,
-            "processing": a.name,
-            "pattern_weight": a.pattern_weight,
-            "pattern_prep": a.pattern_prep,
-            "pairs": a.pairs,
-            "hits": len(q),
-            "pca": nc,
-            "k": k,
-            "k_range": [kmin, a.kmax],
-            "kmin_share": a.kmin_share,
-            "stability": stab,
-            "gap_after_rq": gap,
-            "groups": groups,
-            "by_condition": {
-                c: {str(g): v for g, v in sorted(n.items())} for c, n in sorted(by_cond.items())
+    with P.atomic_open(f"{gd}/summary.json") as fh:
+        json.dump(
+            {
+                "grouping": name,
+                "processing": a.name,
+                "pattern_weight": a.pattern_weight,
+                "pattern_prep": a.pattern_prep,
+                "pairs": a.pairs,
+                "hits": len(q),
+                "pca": nc,
+                "k": k,
+                "k_range": [kmin, a.kmax],
+                "kmin_share": a.kmin_share,
+                "stability": stab,
+                "gap_after_rq": gap,
+                "groups": groups,
+                "by_condition": {
+                    c: {str(g): v for g, v in sorted(n.items())} for c, n in sorted(by_cond.items())
+                },
             },
-        },
-        open(f"{gd}/summary.json", "w"),
-        indent=1,
-    )
+            fh,
+            indent=1,
+        )
     print(
         f"{name}: {len(q)} hits; PCA {nc}; k {k} in {kmin}-{a.kmax} (stability {stab[k]:.3f}); reference singles "
         f"{ref.sum()} (a check only)",
@@ -455,11 +456,12 @@ def condition(a):
             if (float(r["fluence"]), float(r["delay"])) not in done
         ] + rows
         summ = [x for x in json.load(open(sf)) if (x["fluence"], x["delay"]) not in done] + summ
-    with open(gf, "w", newline="") as f:
+    with P.atomic_open(gf, newline="") as f:
         w = csv.writer(f)
         w.writerow(["series", "run", "shot", "fluence", "delay", "group"])
         w.writerows(rows)
-    json.dump(sorted(summ, key=lambda x: (x["fluence"], x["delay"])), open(sf, "w"), indent=1)
+    with P.atomic_open(sf) as fh:
+        json.dump(sorted(summ, key=lambda x: (x["fluence"], x["delay"])), fh, indent=1)
     print(f"-> {gd}/cases", flush=True)
 
 

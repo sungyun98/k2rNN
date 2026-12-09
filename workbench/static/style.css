@@ -64,12 +64,12 @@ pre { background:#0b1020; color:#d6deeb; padding:8px; border-radius:6px; max-hei
 .th { flex:0 0 auto; width:84px; font-size:10px; color:var(--mute); text-align:center; cursor:pointer; border-radius:6px; padding:2px; }
 .th img, .th canvas { width:76px; height:76px; image-rendering:pixelated; border-radius:4px; background:#222; display:block; margin:0 auto; border:3px solid transparent; }
 .th.sel { background:#dbeafe; } .th.sel img, .th.sel canvas { border-color:var(--acc); }
-.th.r1 img { border-color:var(--good); border-style:dashed; } .th.r0 img { border-color:var(--bad); border-style:dashed; }
-.th.l1 img, .th.l1 canvas { border-color:var(--good); } .th.l0 img, .th.l0 canvas { border-color:var(--bad); } .th.sel.l1 img, .th.sel.l0 img { outline:2px solid var(--acc); }
+.th.r1 img { border-color:var(--good); border-style:dashed; } .th.r0 img { border-color:var(--bad); border-style:dashed; } .th.rx img { border-color:#64748b; border-style:dashed; }
+.th.l1 img, .th.l1 canvas { border-color:var(--good); } .th.l0 img, .th.l0 canvas { border-color:var(--bad); } .th.lx img, .th.lx canvas { border-color:#64748b; } .th.sel.l1 img, .th.sel.l0 img, .th.sel.lx img { outline:2px solid var(--acc); }
 .pbar { height:4px; background:#e5e7eb; border-radius:2px; margin:2px 4px 0; } .pbar > i { display:block; height:100%; background:#16a34a; border-radius:2px; }
 .info td { border:0; padding:1px 6px; } .info td:first-child { color:var(--mute); }
 .labbtn { font-size:15px !important; padding:6px 16px !important; } .labbtn.rec1 { box-shadow:0 0 0 3px rgba(22,163,74,.55); } .labbtn.rec0 { box-shadow:0 0 0 3px rgba(220,38,38,.5); }
-.labbtn.cur1 { background:#dcfce7 !important; border-color:var(--good) !important; } .labbtn.cur0 { background:#fee2e2 !important; border-color:var(--bad) !important; }
+.labbtn.curx { background:#e2e8f0 !important; border-color:#64748b !important; } .labbtn.cur1 { background:#dcfce7 !important; border-color:var(--good) !important; } .labbtn.cur0 { background:#fee2e2 !important; border-color:var(--bad) !important; }
 .kbd { font:11px ui-monospace, monospace; border:1px solid var(--line); border-radius:3px; padding:0 4px; background:#f8fafc; }
 .trial { flex:0 0 auto; width:150px; border:1px solid var(--line); border-radius:6px; padding:4px; font-size:11px; cursor:pointer; background:#fff; }
 .trial.sel { border-color:var(--acc); background:#eff6ff; }

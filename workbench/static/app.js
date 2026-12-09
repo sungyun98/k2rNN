@@ -87,7 +87,7 @@ function field(s) {
   if (s.kind === 'select' || s.kind === 'combo') {
     let ops = optList(s.options); if (!ops.some(x => String(x.value ?? '') === String(v ?? ''))) ops = [{value: v, text: v === null ? '(none)' : String(v)}, ...ops];
     inp = `<select id="${id}" title="${t}" ${s.kind === 'combo' ? `onchange="comboNew(this, ${jsq(v ?? '')})"` : ''}>` +
-      ops.map(x => `<option value="${esc(x.value ?? '')}" ${String(x.value ?? '') === String(v ?? '') ? 'selected' : ''} ${x.disabled ? 'disabled' : ''}>${esc(x.text)}</option>`).join('') +
+      ops.map(x => `<option value="${esc(x.value ?? '')}" ${String(x.value ?? '') === String(v ?? '') ? 'selected' : ''} ${x.disabled ? 'disabled' : ''}${x.title ? ` title="${esc(x.title)}"` : ''}>${esc(x.text)}</option>`).join('') +
       (s.kind === 'combo' ? '<option value="__new">(type a new name …)</option>' : '') + '</select>';
   } else if (s.kind === 'gpus') {
     const sel = String(v ?? '').split(',').map(x => x.trim());
@@ -669,7 +669,7 @@ async function loadGroups() {
   const r = await get(`/api/groups?case=${encodeURIComponent(cs)}&mode=${mode}`);
   $('ginfo').textContent = r.groups.length ? `${r.hits} hits${cs ? ' (' + r.hits_case + ' in this case)' : ''}, k = ${r.k} (range ${Array.isArray(r.k_range) ? r.k_range.join('–') : r.k_range})` : (r.note || '');
   const full = mode === 'full';
-  $('gtab').innerHTML = `<tr><th>${full ? 'keep' : ''}</th><th>group</th><th>hits${cs ? ' (case)' : ''}</th><th>${RFq}</th><th>${Dq}</th><th>photons</th><th>name (VLM)</th><th>100 hits (${$('gorder').value === 'rq' ? 'lowest fitted ${RFq} first' : 'most typical first'}; scroll; click one to open it)</th></tr>` +
+  $('gtab').innerHTML = `<tr><th>${full ? 'keep' : ''}</th><th>group</th><th>hits${cs ? ' (case)' : ''}</th><th>${RFq}</th><th>${Dq}</th><th>photons</th><th>name (VLM)</th><th>100 hits (${$('gorder').value === 'rq' ? 'lowest fitted ' + RFq + ' first' : 'most typical first'}; scroll; click one to open it)</th></tr>` +
     r.groups.sort((a, b) => (a.group < 0) - (b.group < 0) || a.rq_fit_median - b.rq_fit_median).map(g => `<tr class="${g.kept ? '' : 'excl'}">
       <td>${full ? `<input type="checkbox" ${g.kept ? 'checked' : ''} onchange="act({type:this.checked?'keep_groups':'exclude_groups',groups:[${g.group}]}).then(loadGroups)">` : ''}</td>
       <td><a href="#" onclick="openGroup(${g.group}, ${jsq(cs)}, ${jsq(mode)});return false" title="open the group in Hits">${g.group}</a>${g.default_exclude ? ' *' : ''}</td><td>${g.n}${cs && full ? ` (${g.n_case})` : ''}</td><td>${g.rq_fit_median?.toFixed(3) ?? ''}</td><td>${g.dq_fit_median?.toFixed(2) ?? ''}</td>
@@ -717,7 +717,13 @@ async function fillHitGroups() {
     r.groups.sort((a, b) => a.rq_fit_median - b.rq_fit_median).map(g => `<option value="${g.group}">${g.group}: ${g.group < 0 ? gname(g) : esc(g.name || '')} (${g.n})${g.kept ? '' : ' [excl]'}</option>`).join('');
   if (cur) $('hgroup').value = cur;
 }
-const rcls = (h) => h.label != null || !h.ref ? '' : String(h.ref).split(': ').pop().startsWith('Single') ? 'r1' : 'r0';  // reference labels dashed
+const rcls = (h) => {  // reference labels dashed
+  if (h.label != null || !h.ref) return '';
+  const t = String(h.ref).split(': ').pop();
+  return t.startsWith('Single') ? 'r1' : /^(Non-hit|Background)/i.test(t) ? 'rx' : 'r0';
+};
+const lcls = (l) => l === 1 ? 'l1' : l === 0 ? 'l0' : l === -1 ? 'lx' : '';  // Single / Multiple / Non-hit
+const ltext = (l) => l === 1 ? 'single' : l === 0 ? 'multiple' : l === -1 ? 'non-hit' : 'not labelled';
 let HLSEQ = 0, HSTAT = null;
 function hitStat() {
   const r = HSTAT; if (!r) return;
@@ -732,7 +738,7 @@ async function loadHitList(selectKey, mode) {  // only the latest request fills 
   HL = r.rows.map(x => Object.fromEntries(r.cols.map((c, i) => [c, x[i]]))); HBIN = r.binning; hitCountsSoon();
   HSTAT = {n_labels: r.n_labels, n_ref: r.n_ref, has_p: r.has_p}; hitStat();
   const strip = $('hstrip');
-  strip.innerHTML = HL.map((h, i) => `<div class="th ${h.label === 1 ? 'l1' : h.label === 0 ? 'l0' : rcls(h)}" id="th${i}" onclick="selHit(${i})" title="${esc(h.key)}">
+  strip.innerHTML = HL.map((h, i) => `<div class="th ${lcls(h.label) || rcls(h)}" id="th${i}" onclick="selHit(${i})" title="${esc(h.key)}">
     <img data-src="${tURL(h.key, 76)}"><div>${i + 1} · g${h.group}${h.final != null ? ' · refined' : ''}${h.fbin !== HBIN ? ` · <b class="excl">b${h.fbin}</b>` : ''}</div><div class="pbar"><i style="width:${h.p == null ? 0 : Math.round(100 * h.p)}%"></i></div></div>`).join('');
   lazyThumbs(strip);
   const j = selectKey ? HL.findIndex(h => h.key === selectKey) : 0;
@@ -807,8 +813,9 @@ async function showHit() {
   const p = h.p;
   $('bS').className = 'b labbtn' + (p != null && p >= 0.5 ? ' rec1' : '') + (h.label === 1 ? ' cur1' : '');
   $('bN').className = 'b labbtn' + (p != null && p < 0.5 ? ' rec0' : '') + (h.label === 0 ? ' cur0' : '');
+  $('bX').className = 'b labbtn' + (h.label === -1 ? ' curx' : '');
   $('hrec').innerHTML = p == null ? 'no recommendation' : `recommendation: <b>${p >= 0.5 ? 'single' : 'multiple'}</b>, p(single) = ${p.toFixed(2)}` + (Math.abs(p - 0.5) < 0.15 ? ' (uncertain: worth a look)' : '');
-  $('hinfo').innerHTML = [['group', h.group], ['fluence / delay', `${withU(h.fluence, FU())} / ${withU(h.delay, DU())}`], ['fitted ' + RFq, h.rq], ['fitted ' + Dq, h.dq], ['photons', h.photons?.toExponential(2)], ['your label', h.label == null ? '-' : h.label ? 'single' : 'multiple'], ['final image', h.final != null ? `refinement trial #${h.final}` : 'k2rNN output'], ['binning', h.fbin != null && h.fbin !== HBIN ? `<b class="excl">${h.fbin} × ${h.fbin}</b> (the final image's; the processing: ${HBIN} × ${HBIN})` : `${HBIN} × ${HBIN}`], ['reference label', esc(h.ref ?? '-')]]
+  $('hinfo').innerHTML = [['group', h.group], ['fluence / delay', `${withU(h.fluence, FU())} / ${withU(h.delay, DU())}`], ['fitted ' + RFq, h.rq], ['fitted ' + Dq, h.dq], ['photons', h.photons?.toExponential(2)], ['your label', h.label == null ? '-' : ltext(h.label)], ['final image', h.final != null ? `refinement trial #${h.final}` : 'k2rNN output'], ['binning', h.fbin != null && h.fbin !== HBIN ? `<b class="excl">${h.fbin} × ${h.fbin}</b> (the final image's; the processing: ${HBIN} × ${HBIN})` : `${HBIN} × ${HBIN}`], ['reference label', esc(h.ref ?? '-')]]
     .map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
   HCTRL?.abort(); HCTRL = new AbortController(); clearTimeout(HTIMER);
   const sig = HCTRL.signal, pk = $('hpkind').value;
@@ -831,14 +838,14 @@ async function labelCur(l) {
   const h = HL[HI]; if (!h) return;
   const r = await post('/api/label', {key: h.key, label: l}); h.label = l; hitCountsSoon();
   if (HSTAT && r.n_labels != null) { HSTAT.n_labels = r.n_labels; hitStat(); }
-  const th = $('th' + HI); th.classList.remove('l0', 'l1', 'r0', 'r1'); const c = l !== null ? 'l' + l : rcls(h); if (c) th.classList.add(c);
+  const th = $('th' + HI); th.classList.remove('l0', 'l1', 'lx', 'r0', 'r1', 'rx'); const c = l !== null ? lcls(l) : rcls(h); if (c) th.classList.add(c);
   if (l !== null) selHit(HI + 1); else showHit();
 }
 function hitKeys(e) {
   if (!$('hits').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
   const k = e.key.toLowerCase();
   if (k === 'arrowright') { selHit(HI + 1); e.preventDefault(); } else if (k === 'arrowleft') { selHit(HI - 1); e.preventDefault(); }
-  else if (k === 's') labelCur(1); else if (k === 'm' || k === 'n') labelCur(0); else if (k === 'c') labelCur(null); else if (k === 'r') queueRefine([curKey()]);
+  else if (k === 's') labelCur(1); else if (k === 'm' || k === 'n') labelCur(0); else if (k === 'h') labelCur(-1); else if (k === 'c') labelCur(null); else if (k === 'r') queueRefine([curKey()]);
 }
 async function queueRefine(keys) {
   keys = keys.filter(Boolean); if (!keys.length) return;
@@ -1576,6 +1583,7 @@ function openViewerRuns() {
     <div class="row"><b>Run viewer: choose runs</b> <span class="hint" title="Read from the main cache (beamtime calibration) if there, else from the run viewer cache, else from the raw files.">ⓘ</span></div>
     <div class="row"><input id="vrfilter" placeholder="filter …" size="20" oninput="fillViewerRuns()">
       <button class="b sm" onclick="tickViewerRuns(true)">tick all shown</button><button class="b sm" onclick="tickViewerRuns(false)">untick all</button>
+      <span class="mute">label the ticked runs:</span><button class="b sm" onclick="labelTickedRuns('White')" title="X-rays without sample: never hits and never in a run's background pool; a run without background candidates takes the nearest White run's template (step 5 also reports how well the nearest template fits them)">White background</button><button class="b sm" onclick="labelTickedRuns('Dark')" title="no X-rays: left out of step 5 and everything after it">Dark background</button><button class="b sm" onclick="labelTickedRuns(null)">clear</button>
       <label class="mute"><input type="checkbox" id="vrraw"> read from the raw files (ignore the caches)</label>
       <label class="mute"><input type="checkbox" id="vrframes"> also the raw frames of cached runs (slow)</label>
       <span class="mute" id="vrinfo"></span></div>
@@ -1587,14 +1595,24 @@ function openViewerRuns() {
 async function loadViewerRuns() {
   const on = new Set((VS?.runs || []).map(r => `${r.series}|${r.run}`));
   const r = await get('/api/viewer/runs'); if (r.error) toast(r.error, 6000);
-  RUNS = r.runs || []; RUNS.forEach(x => { x.tick = on.has(`${x.series}|${x.run}`); });
+  RUNS = r.runs || []; VDARK = r.dark_level ?? null; RUNS.forEach(x => { x.tick = on.has(`${x.series}|${x.run}`); });
   fillViewerRuns();
 }
-function shownRuns() { const f = ($('vrfilter')?.value || '').toLowerCase(); return RUNS.filter(x => !f || `${x.series} ${x.run} ${x.fluence} ${x.delay}`.toLowerCase().includes(f)); }
+function shownRuns() { const f = ($('vrfilter')?.value || '').toLowerCase(); return RUNS.filter(x => !f || `${x.series} ${x.run} ${x.fluence} ${x.delay} ${x.run_label || ''}`.toLowerCase().includes(f)); }
+let VDARK = null;  // step 5's dark level (photons per shot), from step 4
+const fmtPh = (v) => v == null ? '–' : v >= 1e6 ? (v / 1e6).toFixed(2) + ' M' : v >= 1e3 ? (v / 1e3).toFixed(1) + ' k' : v.toFixed(0);
+async function setRunLabel(runs, label) {  // White / Dark background runs (run_labels.csv next to your labels)
+  const r = await post('/api/run_label', {runs, label}); if (r.error) { toast(r.error, 6000); return; }
+  runs.forEach(q => { const x = RUNS.find(y => y.series === q.series && y.run === q.run); if (x) x.run_label = label; });
+  fillViewerRuns(); toast(`${runs.length} run${runs.length > 1 ? 's' : ''}: ${label ? label + ' background' : 'no run label'} (step 5 uses it on its next call)`);
+}
+function labelTickedRuns(l) { const runs = RUNS.filter(x => x.tick).map(x => ({series: x.series, run: x.run})); if (!runs.length) { toast('tick runs first'); return; } setRunLabel(runs, l); }
 function fillViewerRuns() {
-  $('vrtab').innerHTML = '<tr><th></th><th>series</th><th>run</th><th>fluence</th><th>delay</th><th>main cache</th><th>run viewer cache</th></tr>' + shownRuns().slice(0, 3000).map(x =>
+  $('vrtab').innerHTML = '<tr><th></th><th>series</th><th>run</th><th>fluence</th><th>delay</th><th title="median photons per shot (step 4); marked below the dark level of step 5">photons / shot</th><th title="White: X-rays without sample (never a hit, no template); Dark: no X-rays (left out)">run label</th><th>main cache</th><th>run viewer cache</th></tr>' + shownRuns().slice(0, 3000).map(x =>
     `<tr><td><input type="checkbox" ${x.tick ? 'checked' : ''} onchange="RUNS.find(y => y.series === ${jsq(x.series)} && y.run === ${x.run}).tick = this.checked; vrCount()"></td>
      <td>${esc(x.series)}</td><td>${x.run}</td><td>${esc(x.fluence)}</td><td>${esc(x.delay)}</td>
+     <td class="${x.photons != null && VDARK != null && x.photons < VDARK && !x.run_label ? 'excl' : 'mute'}" title="${x.photons != null && VDARK != null && x.photons < VDARK ? 'below the dark level of step 5 (' + fmtPh(VDARK) + ' photons): a white or dark background run? Its shots are left out unless labelled White' : ''}">${fmtPh(x.photons)}</td>
+     <td><select onchange="setRunLabel([{series: ${jsq(x.series)}, run: ${x.run}}], this.value || null)"><option value="">–</option>${['White', 'Dark'].map(l => `<option ${x.run_label === l ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
      <td class="${x.cached ? 'ok' : 'mute'}">${x.cached ? 'cached' : '-'}</td><td class="${x.vcached ? 'ok' : 'mute'}">${x.vcached ? 'cached' : '-'}</td></tr>`).join('');
   vrCount();
 }
@@ -1624,7 +1642,7 @@ async function pollViewer() {
     VSTRIP = s.runs.map(r => `${r.series}|${r.run}`).join(',');
     const box = $('vstrip');  // all runs in one scrolling row, each run opened by a header tile
     box.innerHTML = s.runs.map((r, ri) => `<div class="vrun-h" id="vrh${ri}"></div>` +
-      s.lit.map((l, i) => s.run_of[i] !== ri ? '' : `<div class="th ${s.labels[i] === 1 ? 'l1' : s.labels[i] === 0 ? 'l0' : ''}" id="vth${i}" onclick="viewerSel(${i})"><img data-src="${thumbUrl(i)}"><div>shot ${s.shot_ids[i]} · ${l} ${r.lit_unit} > 0.5 ph</div><div class="vq" id="vq${i}">${s.ref[i] ? 'ref: ' + esc(s.ref[i]) : ''}</div></div>`).join('')).join('');
+      s.lit.map((l, i) => s.run_of[i] !== ri ? '' : `<div class="th ${lcls(s.labels[i])}" id="vth${i}" onclick="viewerSel(${i})"><img data-src="${thumbUrl(i)}"><div>shot ${s.shot_ids[i]} · ${l} ${r.lit_unit} > 0.5 ph</div><div class="vq" id="vq${i}">${s.ref[i] ? 'ref: ' + esc(s.ref[i]) : ''}</div></div>`).join('')).join('');
     lazyThumbs(box);
     runHeads();
     if (s.shots) viewerSel(Math.max(0, s.lit.indexOf(Math.max(...s.lit))));
@@ -1730,7 +1748,8 @@ async function viewerSel(i) {
   VCUR = i; document.querySelectorAll('#vstrip .th.sel').forEach(x => x.classList.remove('sel'));
   const lb = VS.labels?.[i], us = VS.user?.[i];
   $('vS').className = 'b labbtn' + (lb === 1 ? ' cur1' : ''); $('vN').className = 'b labbtn' + (lb === 0 ? ' cur0' : '');
-  $('vlab').textContent = `${vrun(i).series} run ${vrun(i).run} shot ${VS.shot_ids[i]}: ${lb == null ? 'not labelled' : lb ? 'single' : 'multiple'}${us != null ? ' · Hits label: ' + (us ? 'single' : 'multiple') : ''}${VS.ref?.[i] ? ' · reference: ' + VS.ref[i] : ''}`;
+  $('vX').className = 'b labbtn' + (lb === -1 ? ' curx' : '');
+  $('vlab').textContent = `${vrun(i).series} run ${vrun(i).run} shot ${VS.shot_ids[i]}: ${ltext(lb)}${us != null ? ' · Hits label: ' + ltext(us) : ''}${VS.ref?.[i] ? ' · reference: ' + VS.ref[i] : ''}`;
   const th = $('vth' + i); if (th) { th.classList.add('sel'); th.scrollIntoView({block: 'nearest', inline: 'center'}); }
   viewerRunInfo(); viewerShow();
 }
@@ -1802,8 +1821,11 @@ async function viewerRecon(all) {
   const h0 = location.hash.slice(1); if (h0 in TABS && h0 !== 'pipeline') showTab(h0); if (h0 === 'tree-open') showTab('tree');  // e.g. .../#viewer opens a tab
   if (h0 === 'runlog') { const el = document.querySelector('#c_run_log input[type=text]'); if (el) { if (!el.id) el.id = 'c_run_log_0'; openBrowser('file', el.id); brTab('gs'); } }  // the run-log dialog
   if (h0.startsWith('browse=')) { const [id, ...pp] = decodeURIComponent(h0.slice(7)).split(':'); if ($(id)) { openBrowser('dir', id); if (pp.length) brGo(pp.join(':')); } }  // e.g. #browse=c_data_dir:/some/dir
-  setInterval(() => { if (FOLLOW === null) vlmPoll(); }, 5000); loadChat(); nameCases();  // the assistant's state (a GPU step may have unloaded it)
-  setInterval(loadJobs, 3000); setInterval(loadRes, 4000); setInterval(() => { if ($('pipeline').classList.contains('on')) loadStatus(); }, 10000);
+  // the polls pause while the browser tab is hidden and catch up when it is shown again
+  setInterval(() => { if (FOLLOW === null && !document.hidden) vlmPoll(); }, 5000); loadChat(); nameCases();  // the assistant's state (a GPU step may have unloaded it)
+  setInterval(() => { if (!document.hidden) loadJobs(); }, 3000); setInterval(() => { if (!document.hidden) loadRes(); }, 4000);
+  setInterval(() => { if (!document.hidden && $('pipeline').classList.contains('on')) loadStatus(); }, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadJobs(); loadRes(); if (FOLLOW === null) vlmPoll(); } });
 })();
 
 // ---- saving the selected hits: metadata, patterns, model images, all trials with parameters and metrics (FP32)
@@ -1835,7 +1857,7 @@ async function queueSingles() {
 async function viewerLabel(l) {  // the run viewer's own labels (labels_viewer.csv in the run viewer cache directory)
   if (!VS || VS.status !== 'ready') return;
   await post('/api/label', {key: vkey(VCUR), label: l, source: 'viewer'});
-  VS.labels[VCUR] = l; const th = $('vth' + VCUR); th.classList.remove('l0', 'l1'); if (l !== null) th.classList.add('l' + l);
+  VS.labels[VCUR] = l; const th = $('vth' + VCUR); th.classList.remove('l0', 'l1', 'lx'); if (l !== null) th.classList.add(lcls(l));
   runHeads();
   viewerSel(l !== null && VCUR + 1 < VS.shots ? VCUR + 1 : VCUR);
 }
@@ -1843,7 +1865,7 @@ document.addEventListener('keydown', (e) => {
   if (!$('viewer').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName) || !VS || VS.status !== 'ready') return;
   const k = e.key.toLowerCase();
   if (k === 'arrowright') { viewerSel(Math.min(VS.shots - 1, VCUR + 1)); e.preventDefault(); } else if (k === 'arrowleft') { viewerSel(Math.max(0, VCUR - 1)); e.preventDefault(); }
-  else if (k === 's') viewerLabel(1); else if (k === 'm' || k === 'n') viewerLabel(0); else if (k === 'c') viewerLabel(null);
+  else if (k === 's') viewerLabel(1); else if (k === 'm' || k === 'n') viewerLabel(0); else if (k === 'h') viewerLabel(-1); else if (k === 'c') viewerLabel(null);
 });
 
 // ---- the VLM's comments on a delay tree: written in the assistant (Pipeline), saved on Apply, shown here

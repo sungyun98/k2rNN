@@ -112,11 +112,12 @@ def main():
     rd = a.out or os.path.join(P.processing_dir(a.name), "recommend")
     os.makedirs(rd, exist_ok=True)
     lset = set(lab)
-    with open(f"{rd}/scores.csv", "w", newline="") as fh:
+    with P.atomic_open(f"{rd}/scores.csv", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["series", "run", "shot", "group", "p_single", "labelled"])
         w.writerows([*k, int(g[i]), f"{p[i]:.4f}", int(i in lset)] for i, k in enumerate(keys))
-    json.dump(lists, open(f"{rd}/lists.json", "w"), indent=1)
+    with P.atomic_open(f"{rd}/lists.json") as fh:
+        json.dump(lists, fh, indent=1)
     print(f"[progress] 2/2 {len(lab)} labels -> {rd}/scores.csv, lists.json", flush=True)
 
 

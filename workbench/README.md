@@ -106,8 +106,9 @@ instance its own port and state directory.
   the full-data groups or with the optional per-case grouping (step 7b).
 - **Hits.** One hit at a time: its reconstruction and pattern in interactive viewers, plus a strip
   of the hits of a group or selection in a chosen order (e.g. the recommendation's priority).
-  Label hits *Single* or *Multiple* (keys S / M, C clears, arrows move). The recommendation for
-  each hit comes from the + step.
+  Label hits *Single*, *Multiple* or *Non-hit* (keys S / M / H, C clears, arrows move). The
+  recommendation for each hit comes from the + step. Step 5 uses the labels: Single and Multiple
+  shots are always hits, Non-hit shots always background.
 - **Refine.** Iterative refinement of queued hits with the `phaseretrieval` package (GPS-R, GPS-F,
   HIO, RAAR). Trials start from k2rNN's output (or random phases) with an editable support and
   pattern mask. Every trial is kept with its fitted ⟨<i>D</i>⟩<sub><i>q</i></sub> and ⟨<i>R</i><sub>F</sub>⟩<sub><i>q</i></sub> until you remove it, and a trial
@@ -120,7 +121,11 @@ instance its own port and state directory.
 - **Run viewer.** One or several runs, read from the photon cache, the viewer's own cache or the raw
   files. It shows photons and the hit fraction, sets the centre by hand or automatically, changes
   the binning and reconstructs with one click. Its labels go to `labels_viewer.csv`, which can be
-  used as a reference label file.
+  used as a reference label file. Its run table shows each run's median photons per shot (marked
+  below step 5's dark level) and takes **run labels**: *White background* (X-rays without sample:
+  never a hit, never in a background template; step 5 reports how well the nearest template fits
+  it) and *Dark background* (no X-rays: left out of step 5 and everything after it). They are kept
+  in `run_labels.csv` next to your labels.
 
 ## The processing steps
 
@@ -134,7 +139,7 @@ the configuration or the data. Steps 4-6 update only new or changed runs when po
 | 2b | `beam_centre` | finds the beam centre from the brightest shots (Friedel symmetry) |
 | 3a / 3b | `index_cache cache` | builds the photon cache: crops around the beam centre, binned, one compressed HDF5 file per run (3b: chosen runs only) |
 | 4 | `photon_stats` | estimates the global gain and the photons of every shot |
-| 5 | `hits` | makes per-run background templates and finds the hits (the shots that are not background) |
+| 5 | `hits` | makes per-run background templates from strictly clean shots and finds the hits (every shot outside the template pool; see below) |
 | 6 | `reconstruct` | reconstructs every hit with k2rNN, computes ⟨<i>R</i><sub>F</sub>⟩<sub><i>q</i></sub> and ⟨<i>D</i>⟩<sub><i>q</i></sub> (coherence fitted, the run template as known background) and the real-space and pattern embeddings |
 | 7a | `grouping group` | k-means grouping of the reconstructions, with k chosen by clustering stability, and the default exclusion |
 | 7b | `grouping condition` | optional: the same per case (fluence + delay) |
@@ -143,6 +148,59 @@ the configuration or the data. Steps 4-6 update only new or changed runs when po
 
 Steps 5-6 use every selected GPU. Steps 7a, 7b and the + steps each take one GPU, in the order
 started, and wait in a queue when none is free.
+
+### Step 5: background templates and hits
+
+A shot's background template is subtracted from every pattern of its run, so a hit inside the
+template pool distorts them all, while a background taken for a hit only costs a little time later
+(step 7 groups such shots apart). Step 5 therefore keeps the pool strictly clean and calls every
+other shot a hit. It assumes nothing about the hit rate: it works when most shots are backgrounds
+and when nearly all are weak hits.
+
+**Method** (configuration *Step 5 method*, `--method`; each choice has a tooltip):
+
+| Method | What it does |
+|---|---|
+| ⟨<i>D</i>⟩<sub><i>q</i></sub> + structure tests (`dq_structure`, default) | the four tests below; a strict pool at any hit rate; the slowest |
+| ⟨<i>D</i>⟩<sub><i>q</i></sub> — pool threshold (`dq_pool`) | ⟨<i>D</i>⟩<sub><i>q</i></sub> alone, threshold from the cleanest shots (never looser than the all-shot one); about as fast as version 1.0; where most shots are weak hits, some can enter the template |
+| ⟨<i>D</i>⟩<sub><i>q</i></sub> — all-shot threshold (`dq_all`) | ⟨<i>D</i>⟩<sub><i>q</i></sub> alone, one threshold from all shots: the method of version 1.0 (to reproduce earlier results); fails where most shots are hits |
+
+The method `dq_structure`:
+
+- **Four tests**, each against the template (so a streak or ring arc present in every background
+  is part of the template and passes): ⟨<i>D</i>⟩<sub><i>q</i></sub> (shell-averaged Poisson deviance), the speckle correlation
+  (fine fringes and speckles), the radial-profile bump (rings and fringes of the first or higher
+  order; the zeroth may lie behind the beamstop; against a running baseline of the radial profile, so
+  that smooth shape changes of the background halo do not count) and the angular streak (streaks and
+  narrow lobes).
+  The speckle and streak tests leave out the bins next to the beamstop and the detector gaps,
+  whose scatter changes from shot to shot.
+- **Global thresholds (pass 1).** Each window of neighbouring runs gives its ten cleanest shots
+  (the fewest photons, refined by all four tests). The ⟨<i>D</i>⟩<sub><i>q</i></sub> threshold is the lowest of three
+  estimates (all shots, as version 1.0; and two sets of cleanest shots), so it is never looser than
+  version 1.0; each structure threshold comes from the cleanest shots within that ⟨<i>D</i>⟩<sub><i>q</i></sub>
+  threshold, as the 25th percentile of its estimates over 200 resamples of the windows, so that it does
+  not hang on a few windows (it errs to the safe side; with fewer than 50 distinct windows, as when
+  nearly every shot is a hit, the estimate from all windows).
+- **Pool per run (pass 2).** The window around each run grows (doubling, at most `--max-span`
+  minutes) until most of its ten cleanest shots pass all four tests; the pool is then every
+  candidate within all four thresholds, the template rebuilt until the pool is stable, and the
+  window grows further until the pool has `--min-pool` shots. Runs that share the same window are
+  computed once.
+- **No background candidates.** A run whose largest window holds no background candidates (e.g.
+  every shot labelled Single / Multiple) takes the template of the White run nearest in time (the
+  beamline background without a sample: its background is underestimated rather than
+  overestimated); without White runs nothing is subtracted. Every shot of such a run is a hit.
+- **Labels.** Single / Multiple shots are never in a pool, Non-hit shots always are; White and Dark
+  run labels as in the Run viewer. Shots below 1 % of the 90th-percentile photons (unlabelled runs)
+  are dark frames and left out.
+- **Outputs** (`processing/<name>/`): `templates.h5` (per run, with its pool), `shots.csv` (per
+  shot: dark, ⟨<i>D</i>⟩<sub><i>q</i></sub>, pool, hit, the structure statistics, the run label, the labels that change step 5's result) and `hits_summary.json`
+  (all thresholds, window and pool statistics, runs whose windows never found clean shots, the
+  White-run report).
+- **Options** (`python -m workbench.steps.hits -h`): `--method`, `--seed`, `--min-pool`, `--max-span`,
+  `--max-bg-photons`, `--min-template`, `--labels`, `--run-labels`; `--add` updates only the runs whose
+  window changed (with the method of the last full call).
 
 ## Configuration
 
@@ -171,6 +229,7 @@ folder browsers start in your home directory.
 | `saturation`, `saturation_unit` | none, `raw` | saturation mask of the photon cache |
 | `cache_workers`, `workers` | 8; a quarter of the CPUs (2-32) | CPU worker processes |
 | `processing` | `main` | the name of one processing of steps 5-7 and + |
+| `hit_method` | `dq_structure` | step 5's method: `dq_structure`, `dq_pool` or `dq_all` (see Step 5) |
 | `excess_sigma` | 0 | step 6: hits without excess photons over the template become group −2 |
 | `kmin_share`, `kmax` | 0.2, 32 | step 7: the range of k |
 | `pattern_weight`, `pattern_prep` | none, `z` | step 7: weight and scaling of the pattern embedding |
@@ -192,6 +251,7 @@ folder browsers start in your home directory.
 | `CDI_WORKBENCH_PYTHON` | the Python that runs the steps (default: the GUI's) |
 | `CDI_WORKBENCH_NO_RECORDS` | if set, the GUI never writes `<data>/workbench_steps.json` (e.g. a test instance on shared data) |
 | `CDI_WORKBENCH_LABELS`, `CDI_WORKBENCH_VIEWER_LABELS` | other label files (e.g. for a test instance; they must lie inside the configured directories) |
+| `CDI_WORKBENCH_RUN_LABELS` | another run-label file (White / Dark runs; default `<cache>/run_labels.csv`) |
 | `CDI_WORKBENCH_VLLM_TP` | `2`: run the vLLM engine on two GPUs (tensor parallel) |
 
 The GUI passes the configuration to the steps through the `CDI_*` variables of
@@ -359,6 +419,7 @@ mirrored as a whole passes. Compare `layout.png` with the detector's documentati
 ```
 <data>/index.csv, calibration.json, beam_centre.json          steps 1-2
 <cache>/<series>_<run:05d>.h5, labels_user.csv                 step 3; your labels
+<cache>/run_labels.csv                                          your White / Dark run labels (step 5)
 <data>/photon_stats/                                            step 4
 <data>/processing/<name>/                                       steps 5-7, +
     templates.h5, shots.csv, hits_summary.json                  5
@@ -367,10 +428,12 @@ mirrored as a whole passes. Compare `layout.png` with the detector's documentati
     recommend/, delay_tree/ (tree.json, comments.json)          +
 <data>/workbench_steps.json                                     the GUI's record of the finished steps
 <state>/project.json, assistant.json, tree_reps.json            configuration, conversation, chosen tree images
+<state>/labels_step5.csv                                        the labels step 5 was given
 <state>/refine/<processing>/<hit>/                              refinement trials
 <state>/exports/                                                exported hits
 <logs>/<step>_<time>.log, vlm_server_<time>.log                 job logs
 ```
 
 Label files are CSV files with the columns `series, run, shot, label, time, source`, where label
-is `Single` or `Multiple`. Older files that use `Non-single` are read as `Multiple`.
+is `Single`, `Multiple` or `Non-hit` (a background for step 5). Older files that use `Non-single` are read as
+`Multiple`, `Background` as `Non-hit`.

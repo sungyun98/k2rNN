@@ -265,7 +265,8 @@ def main():
             f"{p.get('category', '?'):17s} | {p.get('name', '?')} | {p.get('description', txt[:120])}",
             flush=True,
         )
-    json.dump(res, open(f"{gd}/names.json", "w"), indent=1)
+    with P.atomic_open(f"{gd}/names.json") as fh:
+        json.dump(res, fh, indent=1)
     print(f"-> {gd}/names.json (load {load:.0f} s, total {time.time() - t0:.0f} s)", flush=True)
 
 

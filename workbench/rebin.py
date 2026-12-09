@@ -257,6 +257,15 @@ def template_at(ctx, series, run, b, dev, progress=None):
             return z["template"], json.loads(str(z["info"]))
     progress and progress("the run's white-background pool (step 5)")
     pool, info = derive_pool(ctx, series, run, dev)
+    if not pool:  # step 5 found no background here: no template (nothing subtracted), as in step 6
+        one = int(run_meta(ctx["cache_file"](series, run))["shot"][0])
+        sh, how = shots_at(ctx, series, run, [one], b, ctx["workers"])
+        t = np.zeros_like(sh[one][0], dtype=np.float32)
+        info = {**info, "pool": 0, "no_template": True, "shots_from": [how], "binning": b}
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        np.savez(f + ".tmp.npz", template=t, stamp=stamp, info=json.dumps(info))
+        os.replace(f + ".tmp.npz", f)
+        return t, info
     by_run = {}
     for s, r, sh in pool:
         by_run.setdefault((s, r), []).append(int(sh))
