@@ -74,7 +74,7 @@ def MatchScale(x: Tensor, data: Tensor, mask: Tensor) -> Tensor:
         The scaled objects, same shape and dtype as ``x``.
     """
     m = mask.to(x.real.dtype)
-    num = (data.clamp(min=0) * m).sum(dim=(-2, -1), keepdim=True)
+    num = (torch.where(m > 0, data, 0.0).clamp(min=0) * m).sum(dim=(-2, -1), keepdim=True)
     den = (Intensity(x) * m).sum(dim=(-2, -1), keepdim=True).clamp(min=1e-30)
     return x * torch.sqrt(num / den)
 

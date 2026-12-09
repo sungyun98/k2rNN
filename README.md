@@ -26,7 +26,7 @@ This repository contains:
 
 k2rNN depends on the [PhaseRetrieval](https://github.com/sungyun98/PhaseRetrieval) package
 (`phaseretrieval`, for alignment and iterative refinement), which is not on PyPI;
-`requirements.txt` installs it from GitHub. Clone the repository and create the tested
+`requirements.txt` and `pip install -e .` install it from GitHub, pinned to the tested commit. Clone the repository and create the tested
 environment:
 
 ```bash

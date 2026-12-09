@@ -11,6 +11,7 @@ from k2rnn import CONFIGS, InputMapping, K2rNN, LoadModel
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLE = os.path.join(ROOT, "examples", "nanorod_cluster_1ps.npz")
 S1 = os.path.join(ROOT, "pretrained", "k2rnn_s_starnet_s1.pt")
+S4 = os.path.join(ROOT, "pretrained", "k2rnn_s_starnet_s4.pt")
 
 
 def test_input_mapping():
@@ -53,4 +54,21 @@ def test_example_s1():
     n_model = float((Intensity(out) * mask).sum())
     n_data = float((data.clamp(min=0) * mask).sum())  # negative counts (background) excluded
     assert abs(n_model / n_data - 1) < 1e-4
-    assert abs(float(out.sum()) - 169.715) < 0.5  # recorded on a CPU in FP32
+    # recorded on a CPU in FP32, with cuFFT's edge columns as trained (the engine export: 172.586)
+    assert abs(float(out.sum()) - 172.586) < 0.5
+    # a NaN at an unmeasured pixel is ignored
+    data2 = data.clone()
+    data2[~mask.bool()] = float("nan")
+    with torch.no_grad():
+        out2 = model(data2, mask)
+    assert torch.equal(out2, out)
+
+
+@pytest.mark.skipif(not os.path.exists(S4), reason="k2rNN-S S4 weights not found")
+def test_example_s4():
+    z = np.load(EXAMPLE)
+    data = torch.from_numpy(z["pattern"])[None, None]
+    mask = torch.from_numpy(z["mask"])[None, None]
+    with torch.no_grad():
+        out = LoadModel(S4)(data, mask)
+    assert abs(float(out.sum()) - 177.868) < 0.5  # CPU, FP32, cuFFT's edge columns (as trained)

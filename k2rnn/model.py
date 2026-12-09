@@ -138,6 +138,7 @@ def InputMapping(data: Tensor, mask: Tensor) -> tuple[Tensor, Tensor]:
         ``(N, 2)``: s1 = log10(sum I) - 6 and s2 = 2<M> - 1.
     """
     m = mask.float()
+    data = torch.where(m > 0, data, 0.0)  # unmeasured pixels ignored (also a NaN there)
     log_i = torch.log1p(data.clamp(min=0)) * m
     r = log_i / PatternMax(log_i).clamp(min=1e-3).view(-1, 1, 1, 1)
     lin = data.clamp(min=0) * m
@@ -250,6 +251,7 @@ class KSpaceTokens(nn.Module):
         """Per-token pattern features (q-code, R values, G values, |q|) in Z-order ``(N, T, F)``."""
         b, p = data.shape[0], 4 * self.g
         m = mask.float()
+        data = torch.where(m > 0, data, 0.0)  # unmeasured pixels ignored (also a NaN there)
         log_i = torch.log1p(data.clamp(min=0)) * m
         norm = PatternMax(log_i).clamp(min=1e-3).view(-1, 1, 1, 1)
         r = (F.pixel_unshuffle(log_i, p) / norm).flatten(2).transpose(1, 2)
@@ -398,7 +400,9 @@ def _KRadius() -> Tensor:
 
 def SampledData(data: Tensor, mask: Tensor) -> tuple[Tensor, Tensor]:
     """The pattern and mask sampled at every fourth pixel (the 128 x 128 k-space grid)."""
-    return data[..., ::4, ::4].clamp(min=0), mask[..., ::4, ::4].float()
+    d, m = data[..., ::4, ::4], mask[..., ::4, ::4].float()
+    d = torch.where((m > 0) | torch.isfinite(d), d, 0.0)  # a NaN at an unmeasured pixel: 0
+    return d.clamp(min=0), m
 
 
 class PixelMLP(nn.Module):
@@ -490,7 +494,16 @@ class SpectralBranch(nn.Module):
         z = torch.fft.rfft2(x.float(), norm="ortho")
         z = self.mix(torch.cat([z.real, z.imag], 1).to(x.dtype)).float()
         re, im = z.chunk(2, 1)
-        return torch.fft.irfft2(torch.complex(re, im), s=(h, w), norm="ortho").to(x.dtype)
+        zc = torch.complex(re, im)
+        y = torch.fft.irfft2(zc, s=(h, w), norm="ortho")
+        if not x.is_cuda and h == w == 128:
+            # trained with cuFFT: its inverse rFFT of a 128 x 128 map keeps a part of the
+            # non-Hermitian kx = 0 and n/2 columns that the CPU's (pocketfft) drops; added
+            # here, so the CPU gives the trained output (engine.export.MatrixSpectralBranch)
+            g = torch.fft.ifft(zc[..., [0, -1]], dim=-2, norm="ortho").imag  # (..., h, 2)
+            alt = (-1.0) ** torch.arange(w, device=x.device, dtype=y.dtype)
+            y = y - (g[..., :1] * alt + g[..., 1:]) / w**0.5
+        return y.to(x.dtype)
 
 
 class FFCBlock(nn.Module):

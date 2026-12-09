@@ -5,7 +5,7 @@ torch==2.14.0
 timm==1.0.30
 safetensors
 # shared phase retrieval algorithms (alignment, iterative refinement)
-phaseretrieval @ git+https://github.com/sungyun98/PhaseRetrieval.git
+phaseretrieval @ git+https://github.com/sungyun98/PhaseRetrieval.git@48fad344316cca049169153061bc53f238e8819f  # 2.0.0
 numpy==2.5.3
 scipy==1.18.1
 h5py==3.16.0

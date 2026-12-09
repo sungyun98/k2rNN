@@ -50,8 +50,9 @@ class TrainConfig:
     n_valid, eval_every : int
         Validation patterns and interval.
     seed : int
-        Seed of the parameter initialization and of the data streams (rank r of a run starting
-        at step s draws with seed ``seed + s + 7919 r``).
+        Seed of the data streams (rank r of a run starting at step s draws with seed
+        ``seed + s + 7919 r``); scripts/train.py also seeds the parameter initialization with it
+        (the model is built before `Train`).
     sync_bn : bool
         Synchronize BatchNorm statistics over the ranks (k2rNN-S: StarNet has BatchNorm).
     collapse_guard : int

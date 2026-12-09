@@ -14,14 +14,17 @@ GPUs with less memory may use a smaller ``--batch-per-gpu`` or ``--accum``), lea
 """
 
 import argparse
+import json
 import os
 import sys
 
+import torch
 import torch.distributed as dist
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from k2rnn.data import TrainStream, ValidationSet  # noqa: E402
+from k2rnn.diffraction import DiffractionModelV2Config  # noqa: E402
 from k2rnn.model import CONFIGS, K2rNN  # noqa: E402
 from k2rnn.train import Collapsed, Train, TrainConfig  # noqa: E402
 
@@ -52,10 +55,24 @@ def main() -> None:
     ap.add_argument("--sync-bn", action="store_true")
     ap.add_argument("--collapse-guard", type=int, default=0)
     ap.add_argument("--max-restarts", type=int, default=5, help="restarts after `Collapsed`")
+    ap.add_argument(
+        "--photons",
+        nargs=2,
+        type=float,
+        default=(1e5, 1e7),
+        metavar=("LO", "HI"),
+        help="photon range of the training patterns, log-uniform (default: the paper's "
+        "1e5 1e7; the low-photon-enhanced models: 1e3 1e7). Every other setting of "
+        "diffraction model V2 is unchanged.",
+    )
     a = ap.parse_args()
+    if not 0 < a.photons[0] <= a.photons[1]:
+        ap.error("--photons: 0 < LO <= HI")
+
+    sim = DiffractionModelV2Config(photons=tuple(a.photons))
 
     def StreamFn(device, seed):
-        return TrainStream(a.data_root, a.mask_root, device, seed=seed)
+        return TrainStream(a.data_root, a.mask_root, device, seed=seed, cfg=sim)
 
     def ValidFn(device, n):
         return ValidationSet(a.valid, device, n)
@@ -76,7 +93,14 @@ def main() -> None:
             sync_bn=a.sync_bn,
             collapse_guard=a.collapse_guard,
         )
+        torch.manual_seed(seed)  # the parameter initialization (the same on every rank)
         model = K2rNN(CONFIGS[a.model], backbone_weights=a.backbone_weights)
+        if (
+            int(os.environ.get("RANK", "0")) == 0
+        ):  # the simulator settings of the run, for the record
+            os.makedirs(a.out, exist_ok=True)
+            with open(os.path.join(a.out, "simulator.json"), "w") as f:
+                json.dump({"photons": list(a.photons), "config": str(sim)}, f, indent=1)
         try:
             Train(model, cfg, StreamFn, ValidFn)
             return

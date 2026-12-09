@@ -320,8 +320,8 @@ def CheckExport(
 ) -> dict[str, float]:
     """Compare `EngineExport` with the model in FP32 (autocast and TF32 off).
 
-    On a CUDA device the model's FFTs are cuFFT's (``cufft_edges=True``); on the CPU the export
-    is built with ``cufft_edges=False`` (pocketfft's inverse rFFT).
+    The export reproduces cuFFT's inverse rFFT (``cufft_edges=True``), as the model does on a CUDA
+    device and, since k2rnn 1.0.1, also on the CPU (`k2rnn.model.SpectralBranch`).
 
     Returns
     -------
@@ -332,7 +332,7 @@ def CheckExport(
     dev = torch.device(device)
     model = copy.deepcopy(model).float().eval().to(dev).SetPrecision(False)
     data, mask = data.to(dev).float(), mask.to(dev)
-    ex = EngineExport(model, cufft_edges=dev.type == "cuda").to(dev)
+    ex = EngineExport(model, cufft_edges=True).to(dev)
     tf32 = torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32
     torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = False
     try:

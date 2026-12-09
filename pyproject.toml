@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]  # the SPDX license field (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -17,13 +17,14 @@ dependencies = [
     "numpy>=1.24",
     "scipy>=1.10",
     "h5py>=3.8",
-    "phaseretrieval>=2.0",
+    # 2.0.0 (not on PyPI; pinned: its alignment decides the published PSNR / SSIM)
+    "phaseretrieval @ git+https://github.com/sungyun98/PhaseRetrieval.git@48fad344316cca049169153061bc53f238e8819f",
 ]
 
 [project.optional-dependencies]
 engine = ["tensorrt>=10.10", "nvidia-modelopt[onnx]", "onnx", "onnxruntime-gpu", "onnx-graphsurgeon", "cupy-cuda12x", "triton"]
 workbench = ["hdf5plugin", "scikit-learn", "scikit-image", "matplotlib", "pillow"]
-vlm = ["transformers>=5.0", "safetensors"]
+vlm = ["transformers>=5.0", "safetensors", "requests"]
 sheets = ["gspread", "google-auth"]
 dev = ["pytest", "ruff"]
 

@@ -213,7 +213,7 @@ def _CoherenceKernel(sigma: Tensor) -> Tensor:
 def _Counts(data: Tensor, mask: Tensor, dtype: torch.dtype) -> tuple[Tensor, Tensor]:
     """Measured counts (clamped at zero, zero at unmeasured pixels) and the mask as ``dtype``."""
     m = mask.to(dtype)
-    return (data.to(dtype) * m).clamp(min=0), m
+    return (torch.where(m > 0, data.to(dtype), 0.0) * m).clamp(min=0), m  # (a NaN unmeasured: 0)
 
 
 def _Background(background: Tensor | None, m: Tensor) -> Tensor | None:

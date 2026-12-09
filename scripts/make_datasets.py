@@ -202,15 +202,31 @@ def main() -> None:
         ps.add_argument("--out", required=True, help="output HDF5 file")
         ps.add_argument("--n", type=int, default=n, help=f"patterns (default {n})")
         ps.add_argument("--device", default="cuda")
+        ps.add_argument(
+            "--photons",
+            nargs=2,
+            type=float,
+            default=(1e5, 1e7),
+            metavar=("LO", "HI"),
+            help="photon range over the 512 x 512 grid, log-uniform (default: the paper's 1e5 1e7; "
+            "LO = HI gives a fixed count)",
+        )
     args = ap.parse_args()
+    if hasattr(args, "photons") and not 0 < args.photons[0] <= args.photons[1]:
+        ap.error("--photons: 0 < LO <= HI")
     if args.cmd == "masks":
         BuildMasks(args.irregular_mask_root, args.out, args.n, args.workers, tuple(args.splits))
         return
     from k2rnn.data import BuildTestSet, BuildValidationSet
+    from k2rnn.diffraction import DiffractionModelV2Config
 
     build = BuildValidationSet if args.cmd == "valid" else BuildTestSet
-    path = build(args.out, args.data_root, args.mask_root, n=args.n, device=args.device)
-    print(f"{args.cmd}: {args.n} patterns -> {path}", flush=True)
+    cfg = DiffractionModelV2Config(photons=tuple(args.photons))
+    path = build(args.out, args.data_root, args.mask_root, n=args.n, device=args.device, cfg=cfg)
+    print(
+        f"{args.cmd}: {args.n} patterns, {args.photons[0]:g}-{args.photons[1]:g} photons -> {path}",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

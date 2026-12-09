@@ -5,4 +5,4 @@ from .model import CONFIGS, InputMapping, K2rNN, K2rNNConfig, LoadModel, SaveMod
 
 __all__ = ["CONFIGS", "InputMapping", "K2rNN", "K2rNNConfig", "LoadModel", "SaveModel"]
 # the models and code of the paper (fixed; 1.0.x only for fixes that keep the outputs)
-__version__ = "1.0.0"
+__version__ = "1.0.1"

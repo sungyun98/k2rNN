@@ -35,9 +35,14 @@ def test_matrix_spectral_branch():
     branch = SpectralBranch(8).eval()
     x = torch.randn(2, 8, 128, 128)
     with torch.no_grad():
-        ref = branch(x)  # pocketfft on the CPU: the exact inverse rFFT
-        out = MatrixSpectralBranch(branch.mix, 128, cufft_edges=False)(x)
+        ref = branch(x)  # on the CPU with cuFFT's edge columns, as trained
+        out = MatrixSpectralBranch(branch.mix, 128, cufft_edges=True)(x)
+        z = torch.fft.rfft2(x, norm="ortho")  # the exact inverse rFFT (pocketfft)
+        re, im = branch.mix(torch.cat([z.real, z.imag], 1)).chunk(2, 1)
+        exact = torch.fft.irfft2(torch.complex(re, im), s=(128, 128), norm="ortho")
+        out_exact = MatrixSpectralBranch(branch.mix, 128, cufft_edges=False)(x)
     assert _Relative(out, ref) < 1e-5
+    assert _Relative(out_exact, exact) < 1e-5
 
 
 def test_export_cpu():
@@ -46,6 +51,15 @@ def test_export_cpu():
     data = torch.poisson(torch.rand(2, 1, 512, 512) * 3)
     mask = torch.rand(2, 1, 512, 512) > 0.2
     assert CheckExport(model, data * mask, mask, "cpu")["rel"] < 1e-4
+
+
+@pytest.mark.skipif(not os.path.exists(S1), reason="k2rNN-S S1 weights not found")
+def test_export_cpu_trained():
+    """With trained weights the edge columns matter (a random model hides them)."""
+    z = np.load(EXAMPLE)
+    data = torch.from_numpy(z["pattern"])[None, None]
+    mask = torch.from_numpy(z["mask"])[None, None]
+    assert CheckExport(LoadModel(S1), data, mask, "cpu")["rel"] < 1e-4
 
 
 @pytest.mark.skipif(not HAS_KERNELS, reason="needs a CUDA GPU, CuPy and Triton")

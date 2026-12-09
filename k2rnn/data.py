@@ -217,12 +217,13 @@ def BuildValidationSet(
     n: int = 500,
     device: str | torch.device = "cuda",
     src: SimulationSource | None = None,
+    cfg: DiffractionModelV2Config | None = None,
 ) -> str:
     """Generate the validation set (split ``'valid'``, seed 5555) and write it to HDF5.
 
-    See `BuildSet` for the parameters.
+    See `BuildSet` for the parameters (``cfg``: e.g. another photon range).
     """
-    return BuildSet(path, "valid", n, VALID_SEED, data_root, mask_root, device, src=src)
+    return BuildSet(path, "valid", n, VALID_SEED, data_root, mask_root, device, cfg=cfg, src=src)
 
 
 def BuildTestSet(
@@ -232,12 +233,13 @@ def BuildTestSet(
     n: int = 1000,
     device: str | torch.device = "cuda",
     src: SimulationSource | None = None,
+    cfg: DiffractionModelV2Config | None = None,
 ) -> str:
     """Generate the test set (split ``'test'``, seed 6000) and write it to HDF5.
 
-    See `BuildSet` for the parameters.
+    See `BuildSet` for the parameters (``cfg``: e.g. another photon range).
     """
-    return BuildSet(path, "test", n, TEST_SEED, data_root, mask_root, device, src=src)
+    return BuildSet(path, "test", n, TEST_SEED, data_root, mask_root, device, cfg=cfg, src=src)
 
 
 def ReadSet(
