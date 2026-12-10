@@ -68,8 +68,10 @@ class EngineModel:
             if graph:  # one device-memory block shared by the contexts (calls are serialized)
                 size = self.engine.device_memory_size_v2
                 self._memory = torch.empty(size, dtype=torch.uint8, device=self.device)
-            else:
-                self._context = self.engine.create_execution_context()
+            # Execution contexts are made at the first call and run at once: with TensorRT 11.4,
+            # an engine with the Python plugin crashes the interpreter when it is freed after a
+            # context that has never run (malloc_consolidate(): invalid chunk size).
+            self._context = None
 
     def _Bind(self, ctx, shape: tuple, data: Tensor, mask: Tensor) -> Tensor:
         """Set the input shapes and the addresses of the inputs and a new output."""
@@ -114,6 +116,8 @@ class EngineModel:
         else:
             data = data.float().contiguous()
             mask = mask.float().contiguous()
+            if self._context is None:
+                self._context = self.engine.create_execution_context()
             res = self._Bind(self._context, tuple(data.shape), data, mask)
             if not self._context.execute_async_v3(self.stream.cuda_stream):
                 raise RuntimeError("TensorRT execution failed")

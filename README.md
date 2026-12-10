@@ -94,8 +94,8 @@ for an oversampling ratio of 8 per axis: the object must fit in the central 64 x
 so that its far field carries the measured photon count. Like every phase retrieval result, it is
 defined up to a translation and the twin image (180-degree rotation).
 
-On CUDA devices the models run their backbone, k-space ViT and refiner in BF16 automatically;
-the Fourier transforms and the k-space mixers run in FP32.
+On CUDA devices the models run their backbone, <i>k</i>-space ViT and refiner in BF16 automatically;
+the Fourier transforms and the <i>k</i>-space mixers run in FP32.
 
 ## Demo
 
@@ -177,8 +177,8 @@ in the [DPR repository](https://github.com/sungyun98/DPR).
 ## Optimized FP16 engines
 
 The optimized FP16 engines run k2rNN and k2rNN-S with NVIDIA TensorRT: the networks in FP16, the
-physics (field-to-period transform, k-space mixers, output scaling) in FP32, and every spectral
-branch of the r-space FFC refiner as one TensorRT plugin of hand-written FFT and mixing kernels,
+physics (field-to-period transform, <i>k</i>-space mixers, output scaling) in FP32, and every spectral
+branch of the <i>r</i>-space FFC refiner as one TensorRT plugin of hand-written FFT and mixing kernels,
 replayed as a CUDA graph. On one RTX 6000 Ada GPU, k2rNN-S S1 runs at 1,240 patterns/s,
 k2rNN-S S4 at 1,055 patterns/s and k2rNN at 210 patterns/s at their best batch sizes.
 

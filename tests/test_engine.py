@@ -6,6 +6,8 @@ tests need TensorRT and an engine built with ``scripts/build_engine.py`` in ``en
 
 import importlib.util
 import os
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -100,3 +102,16 @@ def test_engine_s1():
     with torch.no_grad():
         ref = LoadModel(S1, "cuda")(data, mask)  # BF16 autocast
     assert float((out - ref).norm() / ref.norm()) < 0.05  # FP16 engine vs BF16 model
+
+
+@pytest.mark.skipif(not HAS_TRT, reason="needs TensorRT, CuPy, Triton and a CUDA GPU")
+@pytest.mark.skipif(not os.path.exists(S1_ENGINE), reason="k2rNN-S S1 engine not built")
+@pytest.mark.parametrize("graph", [False, True])
+def test_engine_exit_unused(graph):
+    """An engine loaded and never called: the interpreter exits cleanly (TensorRT 11.4 crashed
+    when an engine with the Python plugin was freed after a context that had never run)."""
+    code = f"from k2rnn.engine import EngineModel; e = EngineModel({S1_ENGINE!r}, graph={graph})"
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([ROOT, os.environ.get("PYTHONPATH", "")]))
+    cmd = [sys.executable, "-B", "-c", code]
+    r = subprocess.run(cmd, env=env, capture_output=True, timeout=300)
+    assert r.returncode == 0, r.stderr.decode(errors="replace")[-2000:]
