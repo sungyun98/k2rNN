@@ -6,6 +6,21 @@ configuration incompatibly, a new minor version adds features (e.g. a detector c
 fixes bugs. Each release states whether the processing outputs change. The k2rNN models
 (`k2rnn.__version__`) stay at 1.0.x, the version of the paper (tag `paper-arxiv-2026`).
 
+## 1.2.0 (2026-12-11)
+
+The GUI only: the processing outputs do not change. With k2rnn 1.0.2 (an engine loaded
+with `EngineModel(..., graph=False)` and never called no longer crashes the interpreter at its exit).
+
+- Hits: a filter line under the selection (prefix, run, shot; each list offers what the listed hits
+  contain, in ascending order with numbers compared as numbers); the order *name* (prefix, run,
+  shot ascending); the selection *labelled multiples* (yours + reference) next to the labelled
+  singles; tick boxes on the thumbnails (key T, "all shown" / "none") and *Send the ticked to
+  Refine*.
+- Refine: *Add hits…* replaces "+ all labelled singles" and "+ all with trials": a dialog adds the
+  hits of a selection or group and a case, with or without refinement trials, in ascending order
+  (the two former choices are its quick choices); a queue filter (case, prefix, run, shot); the
+  New trial card shows the hit on display with its fluence, delay, group and label.
+
 ## 1.1.0 (2026-12-09)
 
 Step 5 changes its outputs (the default method is new; version 1.0 stays available).

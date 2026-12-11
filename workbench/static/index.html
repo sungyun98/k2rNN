@@ -76,9 +76,16 @@
     <label>order <select id="horder" onchange="loadHitList()">
       <option value="uncertain">priority: most uncertain first</option><option value="single">likely singles first</option>
       <option value="nonsingle">likely multiples first</option><option value="unlabelled">unlabelled first</option>
-      <option value="rq">fitted ⟨RF⟩q (best first)</option><option value="group">as stored</option></select></label>
+      <option value="rq">fitted ⟨RF⟩q (best first)</option><option value="name" title="numbers in the names compared as numbers (Au_2 before Au_10)">name: prefix, run, shot (ascending)</option>
+      <option value="group">as stored</option></select></label>
     <button class="b p" onclick="runStep('recommend')" title="refit the recommendation from all labels">Update recommendations</button>
     <span class="mute" id="hstat"></span>
+    <div class="row fltrow" title="show only some of the hits listed by the group and case above; each list offers what those hits contain, in ascending order">
+      <span class="mute">filter</span>
+      <label>prefix <select id="hfpre" onchange="hitFilterChanged()"></select></label>
+      <label>run <select id="hfrun" onchange="hitFilterChanged()"></select></label>
+      <label>shot <select id="hfshot" onchange="hitFilterChanged()"></select></label>
+      <button class="b sm" id="hfclear" onclick="clearHitFilter()" disabled>clear</button></div>
   </div>
   <div class="cols c-hits">
     <div class="card" style="min-width:0;padding:8px"><div class="cols c2" style="gap:8px">
@@ -99,21 +106,29 @@
         <label>image <select id="hkind" onchange="showHit()"><option value="final">final (the chosen refinement, else k2rNN)</option><option value="view">k2rNN output, min-cut placement</option><option value="recon">k2rNN output, kept placement</option></select></label>
       </div>
       <div class="row" style="margin-top:8px"><button class="b" onclick="queueRefine([curKey()])">Send to Refine <span class="kbd">R</span></button>
-        <span class="mute"><span class="kbd">←</span><span class="kbd">→</span> previous / next</span></div>
+        <span class="mute"><span class="kbd">←</span><span class="kbd">→</span> previous / next · <span class="kbd">T</span> tick</span></div>
     </div>
   </div>
-  <div class="card" style="padding:4px 8px"><div class="strip" id="hstrip"></div></div>
+  <div class="card" style="padding:4px 8px"><div class="row tickbar"><span class="mute">tick:</span>
+      <button class="b sm" onclick="hitTick('shown')" title="tick every hit in the strip (the group, case and filter above)">all shown</button>
+      <button class="b sm" onclick="hitTick('none')" title="untick every hit, shown or not">none</button>
+      <button class="b sm p" id="htsend" onclick="sendTicked()" disabled title="add the ticked hits to the Refine queue (in ascending order: prefix, run, shot); the ticks are cleared afterwards">Send the ticked to Refine</button>
+      <span class="mute" id="htickinfo"></span></div>
+    <div class="strip" id="hstrip"></div></div>
   <div class="card" id="hcounts" style="display:none"></div>
 </section>
 <!-- ============ Refine ============ -->
 <section id="refine">
   <div class="cols c-refine">
     <div class="card qcard"><h3>Queue</h3>
-      <button class="b sm" onclick="queueSingles()" title="add every hit labelled single, by you or in the reference label files (e.g. to save them)">+ all labelled singles</button>
-      <button class="b sm" onclick="queueTrials()" title="add every hit with at least one refinement trial (e.g. to look at the results)">+ all with trials</button>
+      <button class="b sm" onclick="openImporter()" title="add many hits at once: a group or selection (e.g. the labelled singles), a case, with or without refinement trials">+ Add hits…</button>
+      <div class="qfilt" title="show only some of the queued hits; each list offers what the queue holds, in ascending order">
+        <div class="qfh"><span class="mute">filter</span><button class="b sm" id="qfclear" onclick="clearQueueFilter()" disabled>clear</button></div>
+        <select id="qfcase" class="wide" onchange="queueFilterChanged()"></select>
+        <select id="qfpre" class="wide" onchange="queueFilterChanged()"></select><select id="qfrun" onchange="queueFilterChanged()"></select><select id="qfshot" onchange="queueFilterChanged()"></select></div>
       <div class="row" style="margin-top:6px;gap:4px"><span class="mute">tick:</span>
-        <button class="b sm" onclick="qCheck('all')">all</button><button class="b sm" onclick="qCheck('none')">none</button>
-        <button class="b sm" onclick="qCheck('trials')" title="tick the hits with at least one trial">with trials</button></div>
+        <button class="b sm" onclick="qCheck('all')" title="tick every hit shown (the filter above)">all</button><button class="b sm" onclick="qCheck('none')" title="untick every hit, shown or not">none</button>
+        <button class="b sm" onclick="qCheck('trials')" title="tick the shown hits with at least one trial (the others shown are unticked)">with trials</button></div>
       <div class="mute" id="rqcount" style="margin-top:6px"></div>
       <div id="rqueue"></div>
       <div class="row" style="margin-top:6px"><button class="b sm danger" onclick="unqueueChecked()" title="the hits leave the queue only: their trials, final images, supports and masks stay (adding a hit again shows them)">remove the ticked</button>
@@ -140,7 +155,7 @@
         <label class="mute"><input type="checkbox" id="supshow" checked onchange="supVisible()"> show</label>
         <span class="mute" id="rsupinfo"></span></div></div>
     </div></div>
-    <div class="card tcard"><h3>New trial</h3>
+    <div class="card tcard"><div class="rhit" id="rhit" title="the hit on display: its fluence and delay (the case), its group and its label"></div><h3>New trial</h3>
       <div class="params" id="rparams"></div>
       <div class="row" style="margin-top:8px"><button class="b p" onclick="runRefine()">Run trial</button><span class="mute" id="rstat"></span></div>
       <div class="mute" style="margin-top:8px;font-size:11px" title="trials run one at a time, in the order you started them (any hit); a waiting trial can be cancelled (✕), a running one not; click a row to open its hit">trials: one at a time, in order</div>

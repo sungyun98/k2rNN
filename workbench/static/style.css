@@ -78,7 +78,7 @@ pre { background:#0b1020; color:#d6deeb; padding:8px; border-radius:6px; max-hei
 .toast.on { opacity:.95; }
 tr.sel td { background:#eff6ff; }
 /* Refine's queue: as tall as the panels beside it, the list fills the card and scrolls (a scrollbar always shown) */
-.qcard { display:flex; flex-direction:column; align-items:flex-start; min-height:0; } .qcard > :is(#rqueue, #rqcount) { align-self:stretch; }
+.qcard { display:flex; flex-direction:column; align-items:flex-start; min-height:0; } .qcard > :is(#rqueue, #rqcount, .qfilt) { align-self:stretch; }
 #rqueue { flex:1 1 0; min-height:200px; overflow-y:scroll; margin-top:4px; scrollbar-width:thin; scrollbar-color:#94a3b8 transparent; }
 #rqueue::-webkit-scrollbar { width:8px; } #rqueue::-webkit-scrollbar-thumb { background:#94a3b8; border-radius:4px; }
 /* Refine's job table: fills the New trial card down to the panels' bottom and scrolls (as the queue) */
@@ -139,3 +139,20 @@ button.b:disabled { opacity:.45; cursor:default; }
 .md table.mdt { border-collapse:collapse; margin:4px 0; font-size:12px; }
 .md table.mdt th, .md table.mdt td { border:1px solid var(--line); padding:2px 6px; text-align:left; white-space:nowrap; }
 .md table.mdt th { background:#f1f5f9; }
+/* Hits: the filter line under the selection; tick boxes on the thumbnails (top left: the top right marks another binning) */
+.fltrow { flex-basis:100%; gap:6px; padding-top:6px; border-top:1px dashed var(--line); } .fltrow select { max-width:240px; }
+.tickbar { gap:6px; }
+.th { position:relative; }
+.th .tk { position:absolute; top:5px; left:6px; margin:0; width:14px; height:14px; cursor:pointer; opacity:.55; accent-color:var(--acc); }
+.th:hover .tk, .th .tk:checked { opacity:1; }
+.th.ticked { background:#fef3c7; } .th.sel.ticked { background:#dbeafe; }
+/* Refine: the queue filter (narrow: the case and the prefix across, then run and shot side by side); the hit on display */
+.qfilt { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:3px; margin-top:6px; }
+.qfilt .qfh { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; } .qfilt .wide { grid-column:1 / -1; }
+.qfilt select { width:100%; min-width:0; font-size:11px; padding:1px 2px; }
+:is(.qfilt, .fltrow) select.on { border-color:var(--acc); background:#eef2ff; }
+.qitem.ticked { background:#fef3c7; } .qitem.sel.ticked { background:#dbeafe; }
+.rhit { font-size:12px; line-height:1.45; padding-bottom:6px; margin-bottom:8px; border-bottom:1px solid var(--line); }
+.rhit b { font:12px ui-monospace, monospace; word-break:break-all; }
+.rhit:empty { display:none; }
+.imgrid { display:grid; grid-template-columns:130px minmax(0, 1fr); gap:6px 10px; align-items:center; } .imgrid select { width:100%; }

@@ -129,7 +129,7 @@ async function saveCfg() {  // then: which steps the change makes necessary
   const r = await post('/api/config', changed);
   if (r.error) { $('cfgmsg').textContent = 'not saved: ' + r.error; toast(r.error, 8000); return; }  // e.g. a value out of range
   P = r; $('cfgmsg').textContent = `saved ${new Date().toLocaleTimeString()} (${Object.keys(changed).length} setting(s) changed)`;
-  CASES = []; HL = []; dropThumbs(); BINCACHE.clear(); await loadProject(); await loadStatus();
+  CASES = []; HL = []; HLALL = []; HTICK.clear(); dropThumbs(); BINCACHE.clear(); await loadProject(); await loadStatus();
   const now = (STATUS?.steps || []).filter(x => ['run', 'outdated', 'update'].includes(x.state) && before[x.step] !== x.state && !(x.state === 'run' && x.step === 'recommend'));
   let gn = '';  // the grouping in use follows the pattern-embedding weight of step 7
   if (P.config.grouping !== g0) gn = ` · grouping in use: ${esc(P.config.grouping)} (${(OPTS.groupings || []).some(g => (g.value ?? g) === P.config.grouping) ? 'its results are used' : 'step 7a to run'})`;
@@ -486,7 +486,7 @@ async function deleteFiles() {
   const r = await post('/api/files/delete', {ids: t.map(x => x.value)});
   if (r.error) { toast(r.error, 7000); return; }
   BINCACHE.clear(); dropThumbs(); toast(`deleted ${r.deleted.length} item(s), ${fmtB(r.freed)}` + (r.refused.length ? ' · not deleted: ' + r.refused.join('; ') : ''), 7000);
-  await loadFiles(); loadStatus(); CASES = []; HL = []; RK = null; TREE_STAMP = null;  // the tabs load again
+  await loadFiles(); loadStatus(); CASES = []; HL = []; HLALL = []; HTICK.clear(); RK = null; TREE_STAMP = null;  // the tabs load again
 }
 let shownLog = null;
 let JOBSIG = '';
@@ -684,7 +684,7 @@ async function loadGroups() {
   });
 }
 async function openGroup(g, cs, mode) {
-  showTab('hits'); await initHits(); $('hcase').value = cs || ''; await fillHitGroups();
+  showTab('hits'); await initHits(); $('hcase').value = cs || ''; await fillHitGroups(); setHitFilter();
   if (mode === 'cases') $('hgroup').insertAdjacentHTML('beforeend', `<option value="${g}" data-mode="cases">per-case group ${g} (${esc(cs)})</option>`);
   if (mode === 'cases') $('hgroup').lastElementChild.selected = true; else $('hgroup').value = g;
   loadHitList(null, mode || 'full');
@@ -692,7 +692,7 @@ async function openGroup(g, cs, mode) {
 async function openHit(key) {  // a single hit in the Hits tab (its group, all cases, stored order)
   showTab('hits'); await initHits();
   const info = await get('/api/hitinfo?key=' + encodeURIComponent(key));
-  $('hcase').value = ''; $('horder').value = 'group'; $('hgroup').value = String(info.group);
+  $('hcase').value = ''; $('horder').value = 'group'; $('hgroup').value = String(info.group); setHitFilter();
   if ($('hgroup').value !== String(info.group)) $('hgroup').value = 'all';
   await loadHitList(key);
 }
@@ -711,10 +711,13 @@ async function initHits() {
   await fillHitGroups();
   if (!HL.length) loadHitList(); else showHit();  // e.g. a new final image chosen in Refine
 }
+const hitSetOptions = (groups) =>  // the hit sets and the groups (Hits; Refine's "Add hits")
+  '<option value="kept">all kept groups</option><option value="all">all hits</option><option value="labelled">labelled hits (yours + reference)</option>' +
+  '<option value="singles">labelled singles (yours + reference)</option><option value="multiples">labelled multiples (yours + reference)</option><option value="labelled_user">labelled hits (yours only)</option>' +
+  (groups || []).sort((a, b) => a.rq_fit_median - b.rq_fit_median).map(g => `<option value="${g.group}">${g.group}: ${g.group < 0 ? gname(g) : esc(g.name || '')} (${g.n})${g.kept ? '' : ' [excl]'}</option>`).join('');
 async function fillHitGroups() {
-  const r = await get('/api/groups'); const cur = $('hgroup').value; r.groups = r.groups || [];
-  $('hgroup').innerHTML = '<option value="kept">all kept groups</option><option value="all">all hits</option><option value="labelled">labelled hits (yours + reference)</option><option value="singles">labelled singles (yours + reference)</option><option value="labelled_user">labelled hits (yours only)</option>' +
-    r.groups.sort((a, b) => a.rq_fit_median - b.rq_fit_median).map(g => `<option value="${g.group}">${g.group}: ${g.group < 0 ? gname(g) : esc(g.name || '')} (${g.n})${g.kept ? '' : ' [excl]'}</option>`).join('');
+  const r = await get('/api/groups'); const cur = $('hgroup').value;
+  $('hgroup').innerHTML = hitSetOptions(r.groups);
   if (cur) $('hgroup').value = cur;
 }
 const rcls = (h) => {  // reference labels dashed
@@ -727,22 +730,79 @@ const ltext = (l) => l === 1 ? 'single' : l === 0 ? 'multiple' : l === -1 ? 'non
 let HLSEQ = 0, HSTAT = null;
 function hitStat() {
   const r = HSTAT; if (!r) return;
-  $('hstat').textContent = `${HL.length} hits · ${r.n_labels} labelled by you, ${r.n_ref} hits with reference labels (dashed)` + (r.has_p ? '' : ' · no recommendations yet (label some hits of both kinds, then "Update recommendations")');
+  $('hstat').textContent = `${HL.length < HLALL.length ? `${HL.length} of ${HLALL.length}` : HL.length} hits · ${r.n_labels} labelled by you, ${r.n_ref} hits with reference labels (dashed)` + (r.has_p ? '' : ' · no recommendations yet (label some hits of both kinds, then "Update recommendations")');
 }
 async function loadHitList(selectKey, mode) {  // only the latest request fills the list (an earlier, slower one is dropped)
   const seq = ++HLSEQ;
   mode = mode || $('hgroup').selectedOptions[0]?.dataset.mode || 'full';  // a per-case group keeps its mode
   const r = await get(`/api/hitlist?group=${$('hgroup').value}&case=${encodeURIComponent($('hcase').value)}&order=${$('horder').value}&mode=${mode}`);
   if (seq !== HLSEQ) return;
-  if (r.error) { HL = []; $('hstat').textContent = r.error.replace(/^\w+Error: /, ''); $('hstrip').innerHTML = ''; $('hkey').textContent = 'no hits'; return; }
-  HL = r.rows.map(x => Object.fromEntries(r.cols.map((c, i) => [c, x[i]]))); HBIN = r.binning; hitCountsSoon();
-  HSTAT = {n_labels: r.n_labels, n_ref: r.n_ref, has_p: r.has_p}; hitStat();
+  if (r.error) { HL = []; HLALL = []; tickInfo(); $('hstat').textContent = r.error.replace(/^\w+Error: /, ''); $('hstrip').innerHTML = ''; $('hkey').textContent = 'no hits'; return; }
+  HLALL = r.rows.map(x => Object.fromEntries(r.cols.map((c, i) => [c, x[i]]))); HBIN = r.binning; hitCountsSoon();
+  HSTAT = {n_labels: r.n_labels, n_ref: r.n_ref, has_p: r.has_p};
+  applyHitFilter(selectKey, true);
+}
+// ---- the filters (Hits; Refine's queue): each list offers what the hits before it leave, in ascending order
+const NAT = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'}).compare;  // "Au_2" before "Au_10"
+const keyPart = (j) => (k) => String(k).split('|')[j];
+function cascade(items, levels) {  // the items the lists' choices leave; a choice no longer offered falls back to all
+  let sub = items;
+  for (const L of levels) {
+    const el = $(L.id), cur = el.value, cnt = new Map();
+    for (const x of sub) { const v = L.get(x); cnt.set(v, (cnt.get(v) || 0) + 1); }
+    const vals = [...cnt.keys()].sort(L.cmp || NAT);
+    el.innerHTML = `<option value="">${L.all}</option>` + vals.map(v => `<option value="${esc(v)}">${esc(L.text ? L.text(v) : v)} (${cnt.get(v)})</option>`).join('');
+    el.value = cnt.has(cur) ? cur : '';
+    el.classList.toggle('on', el.value !== '');
+    el.title = el.value !== '' ? el.selectedOptions[0].text : L.tip;
+    if (el.value !== '') sub = sub.filter(x => L.get(x) === el.value);
+  }
+  return sub;
+}
+const HLEVELS = [{id: 'hfpre', all: 'all', tip: 'every prefix (series)', get: (h) => keyPart(0)(h.key)},
+  {id: 'hfrun', all: 'all', tip: 'every run', get: (h) => keyPart(1)(h.key)}, {id: 'hfshot', all: 'all', tip: 'every shot', get: (h) => keyPart(2)(h.key)}];
+let HLALL = [];  // the hits of the group and case; HL: those the filter leaves (the strip)
+function setHitFilter(pre = '', run = '', shot = '') { $('hfpre').value = pre; $('hfrun').value = run; $('hfshot').value = shot; }
+function applyHitFilter(selectKey, show) {  // show: the filter gives way if it would hide selectKey
+  HL = cascade(HLALL, HLEVELS);
+  if (show && selectKey && !HL.some(h => h.key === selectKey) && HLALL.some(h => h.key === selectKey)) { setHitFilter(); HL = cascade(HLALL, HLEVELS); }
+  $('hfclear').disabled = !HLEVELS.some(L => $(L.id).value !== '');
+  hitStat();
   const strip = $('hstrip');
-  strip.innerHTML = HL.map((h, i) => `<div class="th ${lcls(h.label) || rcls(h)}" id="th${i}" onclick="selHit(${i})" title="${esc(h.key)}">
+  strip.innerHTML = HL.map((h, i) => `<div class="th ${lcls(h.label) || rcls(h)}${HTICK.has(h.key) ? ' ticked' : ''}" id="th${i}" onclick="selHit(${i})" title="${esc(h.key)}">
+    <input type="checkbox" class="tk" ${HTICK.has(h.key) ? 'checked' : ''} onclick="event.stopPropagation()" onchange="tickHit(${i}, this.checked)" title="tick (key T); Send the ticked to Refine above">
     <img data-src="${tURL(h.key, 76)}"><div>${i + 1} · g${h.group}${h.final != null ? ' · refined' : ''}${h.fbin !== HBIN ? ` · <b class="excl">b${h.fbin}</b>` : ''}</div><div class="pbar"><i style="width:${h.p == null ? 0 : Math.round(100 * h.p)}%"></i></div></div>`).join('');
   lazyThumbs(strip);
+  tickInfo();
   const j = selectKey ? HL.findIndex(h => h.key === selectKey) : 0;
   selHit(Math.max(0, j));
+}
+function hitFilterChanged() { applyHitFilter(curKey(), false); }  // the shown hit stays shown if the filter keeps it
+function clearHitFilter() { setHitFilter(); applyHitFilter(curKey(), false); }
+// ---- ticks on the thumbnails: the ticked hits go to Refine together (they stay ticked across groups and filters)
+const HTICK = new Set();
+const sortKeys = (ks) => [...ks].sort((a, b) => { const x = a.split('|'), y = b.split('|'); return NAT(x[0], y[0]) || NAT(x[1], y[1]) || NAT(x[2], y[2]); });
+function tickHit(i, on) {
+  const h = HL[i]; if (!h) return;
+  if (on) HTICK.add(h.key); else HTICK.delete(h.key);
+  const th = $('th' + i); if (th) { th.classList.toggle('ticked', on); const cb = th.querySelector('.tk'); if (cb) cb.checked = on; }
+  tickInfo();
+}
+function hitTick(what) {  // shown: every hit in the strip; none: every tick, shown or not
+  if (what === 'none') HTICK.clear(); else HL.forEach(h => HTICK.add(h.key));
+  document.querySelectorAll('#hstrip .th').forEach((th, i) => { const on = HTICK.has(HL[i]?.key); th.classList.toggle('ticked', on); th.querySelector('.tk').checked = on; });
+  tickInfo();
+}
+function tickInfo() {
+  const n = HTICK.size, shown = HL.filter(h => HTICK.has(h.key)).length;
+  $('htickinfo').textContent = n ? `${n} ticked${n > shown ? ` (${n - shown} not shown here)` : ''}` : '';
+  $('htsend').disabled = !n;
+}
+async function sendTicked() {
+  const keys = sortKeys(HTICK); if (!keys.length) return;
+  const r = await post('/api/refine/queue', {keys});
+  if (r.error) { toast(r.error, 6000); return; }
+  hitTick('none'); toast(`${keys.length} ticked hit(s) sent to Refine (${r.refine.length} in the queue); the ticks are cleared`, 4000);
 }
 function lazyThumbs(strip, margin = '0px 600px') {
   strip._io?.disconnect();  // the observer of the strip's earlier content
@@ -795,7 +855,7 @@ function refreshShown(key, n, fbin) {  // a hit's shown image changed (final cho
     if (ds.includes('key=' + enc)) { im.dataset.src = ds.replace(/&v=\d+/, '') + '&v=' + FINALV[key]; queueThumb(im); }
     else if (sr.startsWith('/img/thumb') && sr.includes('key=' + enc)) im.src = sr.replace(/&v=\d+/, '') + '&v=' + FINALV[key];
   });
-  const h = HL.find(x => x.key === key); if (h) { h.final = n; h.fbin = fbin; }
+  const h = HLALL.find(x => x.key === key); if (h) { h.final = n; h.fbin = fbin; }  // (HL holds the same rows)
 }
 const curKey = () => HL[HI]?.key;
 async function selHit(i) {
@@ -846,6 +906,7 @@ function hitKeys(e) {
   const k = e.key.toLowerCase();
   if (k === 'arrowright') { selHit(HI + 1); e.preventDefault(); } else if (k === 'arrowleft') { selHit(HI - 1); e.preventDefault(); }
   else if (k === 's') labelCur(1); else if (k === 'm' || k === 'n') labelCur(0); else if (k === 'h') labelCur(-1); else if (k === 'c') labelCur(null); else if (k === 'r') queueRefine([curKey()]);
+  else if (k === 't' && HL[HI]) tickHit(HI, !HTICK.has(HL[HI].key));
 }
 async function queueRefine(keys) {
   keys = keys.filter(Boolean); if (!keys.length) return;
@@ -879,43 +940,108 @@ async function setupRefine() {
   RPV.phase_ratio = 1; RPV.best_n = 5; RPV.combine = 'best'; RPV.save_best = true;
   renderParams();
 }
+let QINFO = {}, QKEYS = [];  // the queue's hits: trials, final, fluence, delay, group, labels
+const qcase = (k) => { const i = QINFO[k] || {}; return i.fluence == null || i.delay == null ? 'none' : `${i.fluence},${i.delay}`; };
+const QLEVELS = [
+  {id: 'qfcase', all: 'all cases', tip: 'every case (fluence, delay)', get: qcase,
+   text: (v) => { if (v === 'none') return 'no case'; const [f, d] = v.split(','); return `fluence ${withU(f, FU())}, delay ${withU(d, DU())}`; },
+   cmp: (a, b) => { const x = a.split(',').map(Number), y = b.split(',').map(Number); return (a === 'none') - (b === 'none') || x[0] - y[0] || x[1] - y[1]; }},
+  {id: 'qfpre', all: 'prefix', tip: 'every prefix (series)', get: keyPart(0)}, {id: 'qfrun', all: 'run', tip: 'every run', get: keyPart(1)},
+  {id: 'qfshot', all: 'shot', tip: 'every shot', get: keyPart(2)}];
 async function fillRefineQueue() {
   const qq = await get('/api/refine/queue'), q = qq.refine;
+  QINFO = qq.info || {}; QKEYS = q;
   const was = new Set([...document.querySelectorAll('.qsel:checked')].map(x => x.value));  // the ticks survive a refresh
   const top = $('rqueue').scrollTop;  // a redraw keeps the scroll position
   $('rqueue').innerHTML = q.length ?
-    q.map(k => { const inf = qq.info[k] || {}; return `<div class="qitem ${k === RK ? 'sel' : ''}" data-k="${esc(k)}"><input type="checkbox" class="qsel" value="${esc(k)}" data-trials="${inf.trials || 0}" ${was.has(k) ? 'checked' : ''} onclick="event.stopPropagation();qCount()"> <span onclick="openRefine(${jsq(k)})">${esc(k.replaceAll('|', ' · '))}
+    q.map(k => { const inf = QINFO[k] || {}; return `<div class="qitem ${k === RK ? 'sel' : ''}${was.has(k) ? ' ticked' : ''}" data-k="${esc(k)}" title="${esc(qcase(k) === 'none' ? 'no case' : `fluence ${withU(inf.fluence, FU())}, delay ${withU(inf.delay, DU())}`)}"><input type="checkbox" class="qsel" value="${esc(k)}" data-trials="${inf.trials || 0}" ${was.has(k) ? 'checked' : ''} onclick="event.stopPropagation();this.parentNode.classList.toggle('ticked', this.checked);qCount()"> <span onclick="openRefine(${jsq(k)})">${esc(k.replaceAll('|', ' · '))}
       <span class="mute">· ${inf.trials || 0} trial${inf.trials === 1 ? '' : 's'}${inf.final != null ? ` · final #${inf.final}` : ''}</span></span></div>`; }).join('')
-    : '<span class="mute">empty: send hits from the Hits tab (button or key R)</span>';
+    : '<span class="mute">empty: send hits from the Hits tab (button, key R, or tick them and "Send the ticked to Refine"), or "+ Add hits…"</span>';
+  applyQueueFilter();
   $('rqueue').scrollTop = top;
   if (!$('xdir').value) $('xdir').value = (P?.config?.data_dir || '') + '/exports';
-  qCount();
+  showRefineHit();
   if (!RK && q.length) openRefine(q[0]);
 }
-function qCount() {  // the queue's size and the number of checked hits (for saving or removing)
-  const n = document.querySelectorAll('.qsel').length, c = document.querySelectorAll('.qsel:checked').length;
-  $('rqcount').textContent = n ? `${n} in the queue${c ? ` · ${c} ticked` : ''}` : '';
-}
-function qCheck(what) {  // all / none / the hits with at least one trial
-  document.querySelectorAll('.qsel').forEach(x => { x.checked = what === 'all' || (what === 'trials' && +x.dataset.trials > 0); });
+function applyQueueFilter() {  // the queue's hits the filter leaves are shown; the ticks of the others stay
+  const shown = new Set(cascade(QKEYS, QLEVELS));
+  document.querySelectorAll('#rqueue .qitem').forEach(x => { x.style.display = shown.has(x.dataset.k) ? '' : 'none'; });
+  $('qfclear').disabled = !QLEVELS.some(L => $(L.id).value !== '');
   qCount();
+}
+function queueFilterChanged() { applyQueueFilter(); }
+function clearQueueFilter() { QLEVELS.forEach(L => { $(L.id).value = ''; }); applyQueueFilter(); }
+const qShown = (x) => x.closest('.qitem').style.display !== 'none';
+function qCount() {  // the queue's size, the shown and the ticked hits (saving and removing take every ticked hit)
+  const all = [...document.querySelectorAll('.qsel')], n = all.length, sh = all.filter(qShown).length;
+  const c = all.filter(x => x.checked).length, ch = all.filter(x => x.checked && !qShown(x)).length;
+  $('rqcount').textContent = n ? `${n} in the queue${sh < n ? ` · ${sh} shown` : ''}${c ? ` · ${c} ticked${ch ? ` (${ch} not shown)` : ''}` : ''}` : '';
+}
+function qCheck(what) {  // all / the ones with at least one trial: among the shown hits; none: every hit
+  document.querySelectorAll('.qsel').forEach(x => {
+    if (what === 'none') x.checked = false; else if (qShown(x)) x.checked = what === 'all' || +x.dataset.trials > 0;
+    x.parentNode.classList.toggle('ticked', x.checked);
+  });
+  qCount();
+}
+function showRefineHit() {  // the hit on display: its case, group and label (Refine's New trial card)
+  const k = RK, el = $('rhit'); if (!k) { el.innerHTML = ''; return; }
+  const i = QINFO[k] || {}, ref = i.ref ? String(i.ref).split(': ') : null;
+  const lab = i.label != null ? `${ltext(i.label)} (yours)` : ref ? `${esc(ref.pop().toLowerCase())} (reference: ${esc(ref.join(': '))})` : 'not labelled';
+  el.innerHTML = `<b>${esc(k.replaceAll('|', ' · '))}</b><br>` + (i.fluence == null ? '<span class="mute">no fluence / delay</span>' :
+    `<span class="mute">fluence</span> ${withU(i.fluence, FU())} · <span class="mute">delay</span> ${withU(i.delay, DU())}`) +
+    `<br><span class="mute">group</span> ${i.group ?? '-'} · <span class="mute">label</span> ${lab}`;
 }
 async function unqueueChecked() {
   const keys = [...document.querySelectorAll('.qsel:checked')].map(x => x.value);
   if (!keys.length) { toast('tick the hits to remove first'); return; }
-  if (!confirm(`Remove ${keys.length} hit(s) from the queue? Their refinement trials stay (adding them again shows them).`)) return;
+  const hid = [...document.querySelectorAll('.qsel:checked')].filter(x => !qShown(x)).length;
+  if (!confirm(`Remove ${keys.length} hit(s) from the queue${hid ? ` (${hid} of them not shown by the filter)` : ''}? Their refinement trials stay (adding them again shows them).`)) return;
   await post('/api/refine/queue', {keys, remove: true});
   if (keys.includes(RK)) RK = null;
   toast(`${keys.length} hit(s) removed from the queue (trials kept)`); initRefine();
 }
-async function queueTrials() {
-  const r = await post('/api/refine/queue_trials', {});
-  toast(`${r.added} hit(s) with refinement trials added; ${r.refine.length} in the queue`); initRefine();
+// ---- "+ Add hits…": the hits of a selection as Hits lists them (set or group, case), with or without trials
+let IMSEQ = 0;
+async function openImporter() {
+  if (!CASES.length) await loadCases();
+  const r = await get('/api/groups');
+  $('imbg')?.remove(); document.body.insertAdjacentHTML('beforeend', `<div class="modal-bg" id="imbg" onclick="if(event.target===this)this.remove()"><div class="modal" style="width:min(560px,94vw)">
+    <h3 style="margin:0 0 4px">Add hits to the Refine queue</h3>
+    <div class="mute" style="font-size:12px;margin-bottom:10px">The hits of a selection, as Hits lists them, join the end of the queue in ascending order (prefix, run, shot); hits already queued keep their place.</div>
+    <div class="imgrid">
+      <span>hits</span><select id="imgroup" onchange="importerCount()">${hitSetOptions(r.groups)}</select>
+      <span>case</span><select id="imcase" onchange="importerCount()">${caseOptions(true)}</select>
+      <span>refinement trials</span><select id="imtrials" onchange="importerCount()"><option value="any">with or without trials</option><option value="with">with at least one trial</option><option value="without">without trials</option></select></div>
+    <div class="row" style="margin-top:8px"><span class="mute">quick:</span>
+      <button class="b sm" onclick="importerPreset('singles', 'any')" title="every labelled single (yours + reference), e.g. to save them">labelled singles</button>
+      <button class="b sm" onclick="importerPreset('all', 'with')" title="every hit with at least one refinement trial, e.g. to look at the results">every hit with trials</button></div>
+    <div id="imcount" style="margin-top:12px;min-height:1.4em"></div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="b" onclick="$('imbg').remove()">Cancel</button><button class="b p" id="imadd" onclick="importerAdd()" disabled>Add</button></div>
+  </div></div>`);
+  $('imgroup').value = 'singles';
+  importerCount();
+}
+const importerBody = () => ({group: $('imgroup').value, case: $('imcase').value, trials: $('imtrials').value});
+function importerPreset(g, t) { $('imgroup').value = g; $('imcase').value = ''; $('imtrials').value = t; importerCount(); }
+async function importerCount() {
+  const seq = ++IMSEQ; $('imadd').disabled = true; $('imcount').innerHTML = '<span class="mute">counting …</span>';
+  const r = await post('/api/refine/queue_select', {...importerBody(), dry: true});
+  if (seq !== IMSEQ || !$('imbg')) return;
+  if (r.error) { $('imcount').innerHTML = `<span class="excl">${esc(r.error)}</span>`; return; }
+  $('imcount').innerHTML = `${r.match} hit(s) match · ${r.in_queue} already in the queue · <b>${r.new} to add</b>`;
+  $('imadd').disabled = !r.new; $('imadd').textContent = r.new ? `Add ${r.new}` : 'Add';
+}
+async function importerAdd() {
+  $('imadd').disabled = true;
+  const r = await post('/api/refine/queue_select', importerBody());
+  if (r.error) { toast(r.error, 6000); importerCount(); return; }
+  $('imbg')?.remove(); toast(`${r.added} hit(s) added; ${r.refine.length} in the queue`); initRefine();
 }
 async function openRefine(k) {
   RINIT ??= setupRefine(); await RINIT;
   await flushSave();
-  RK = k; RSHOW = 'model';
+  RK = k; RSHOW = 'model'; showRefineHit();
   document.querySelectorAll('#rqueue .qitem').forEach(x => { x.classList.toggle('sel', x.dataset.k === k); if (x.dataset.k === k) x.scrollIntoView({block: 'nearest'}); });
   await loadShot(k, null, 'final');
 }
@@ -1847,10 +1973,6 @@ async function setFinal(n) {
   RFINAL = n; refreshShown(RK, n, n == null ? RS.binning_processing : trialBin(TRIALS.find(t => t.n === n)));
   toast(n == null ? 'final image: the k2rNN output' : `final image: trial #${n}`);
   showTrials(); showResult(n ?? 'model'); initRefine();
-}
-async function queueSingles() {
-  const r = await post('/api/refine/queue_singles', {});
-  toast(`${r.added} labelled single(s) added; ${r.refine.length} in the queue`); initRefine();
 }
 
 // ---- labels and the cache from the run viewer

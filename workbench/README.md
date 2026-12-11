@@ -105,12 +105,15 @@ instance its own port and state directory.
   Keep or exclude groups for the later steps. Groups can be shown per case (fluence + delay), with
   the full-data groups or with the optional per-case grouping (step 7b).
 - **Hits.** One hit at a time: its reconstruction and pattern in interactive viewers, plus a strip
-  of the hits of a group or selection in a chosen order (e.g. the recommendation's priority).
-  Label hits *Single*, *Multiple* or *Non-hit* (keys S / M / H, C clears, arrows move). The
-  recommendation for each hit comes from the + step. Step 5 uses the labels: Single and Multiple
-  shots are always hits, Non-hit shots always background.
+  of the hits of a group or selection (e.g. the labelled singles or multiples) in a chosen order
+  (e.g. the recommendation's priority, or by name: prefix, run and shot in ascending order),
+  filtered by prefix, run or shot if needed. Label hits *Single*, *Multiple* or *Non-hit* (keys
+  S / M / H, C clears, arrows move). The recommendation for each hit comes from the + step. Step 5
+  uses the labels: Single and Multiple shots are always hits, Non-hit shots always background.
+  Send the shown hit to Refine (key R), or tick hits on the strip (key T) and send them together.
 - **Refine.** Iterative refinement of queued hits with the `phaseretrieval` package (GPS-R, GPS-F,
-  HIO, RAAR). Trials start from k2rNN's output (or random phases) with an editable support and
+  HIO, RAAR). Hits join the queue from Hits or by *Add hits* (a selection or group, a case, with or
+  without trials); a filter (case, prefix, run, shot) shows part of a long queue. Trials start from k2rNN's output (or random phases) with an editable support and
   pattern mask. Every trial is kept with its fitted ⟨<i>D</i>⟩<sub><i>q</i></sub> and ⟨<i>R</i><sub>F</sub>⟩<sub><i>q</i></sub> until you remove it, and a trial
   can become the hit's final image. A hit can also be made at another binning: its template, its
   pattern and k2rNN's output are made again from the raw data. Export the ticked hits as HDF5,

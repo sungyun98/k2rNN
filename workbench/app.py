@@ -613,6 +613,52 @@ def singles(cfg) -> list:
     return sorted({k for k in ref if user.get(k, 1) == 1} | {k for k, v in user.items() if v == 1})
 
 
+def multiples(cfg) -> list:
+    """The labelled multiples: the reference multiples (labels starting with "Multiple"; "Non-single" of older files
+    reads so) and yours; your other labels take precedence (as the hit counts per case count them)."""
+    user = read_labels(cfg)
+    ref = [
+        k for k, v in reference_labels(cfg).items() if str(v).split(": ")[-1].startswith("Multiple")
+    ]
+    return sorted({k for k in ref if user.get(k, 0) == 0} | {k for k, v in user.items() if v == 0})
+
+
+def natural_key(s) -> list:
+    """Sort key comparing the numbers in a text as numbers ("Au_2" before "Au_10")."""
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", str(s))]
+
+
+def hit_key_order(keys) -> list:
+    """Hit keys ("series|run|shot") in ascending natural order: by series, then run, then shot."""
+    return sorted(keys, key=lambda k: [natural_key(x) for x in k.split("|")])
+
+
+HIT_SETS = ("kept", "all", "labelled", "labelled_user", "singles", "multiples")
+
+
+def hit_selection(cfg, p, d, group, case=None, mode="full") -> np.ndarray:
+    """The hits (indices into the processing's table) of a selection as Hits lists them: ``group`` kept (all kept
+    groups), all, labelled (yours + reference), labelled_user (yours only), singles / multiples (labelled, yours +
+    reference) or a group number (``mode`` "cases": a per-case group of step 7b); ``case`` "fluence,delay" (empty:
+    all cases)."""
+    cm = case_mask(d, case)
+    g = str(group or "kept")
+    if g == "kept":
+        keep, _ = selection_sets(p, d)
+        sel = cm & np.isin(d["group"], keep)
+    elif g == "all":
+        sel = cm
+    elif g in HIT_SETS:
+        ks = (set(read_labels(cfg)) | set(reference_labels(cfg)) if g == "labelled"
+              else set(read_labels(cfg)) if g == "labelled_user"
+              else set(singles(cfg)) if g == "singles" else set(multiples(cfg)))  # fmt: skip
+        sel = cm & np.array(["|".join(k) in ks for k in d["keys"]], bool)
+    else:
+        grp = d["cgroup"] if mode == "cases" else d["group"]
+        sel = cm & (grp == int(g))
+    return np.where(sel)[0]
+
+
 def job_env(cfg) -> dict:
     """The environment of the steps (``workbench.lib.paths``): data locations, detector code and model weights."""
     cols = {"series": cfg["log_col_series"], "run": cfg["log_col_run"], "fluence": cfg["log_col_fluence"],
@@ -5984,19 +6030,34 @@ class Handler(BaseHTTPRequestHandler):
             if u == "/api/refine/final":
                 refine_store(cfg).set_final(body["key"], body.get("n"))
                 return self._send(200, {"ok": True})
-            if u == "/api/refine/queue_singles":  # all the hits labelled single (e.g. for saving)
+            # the hits of a selection as Hits lists them (group / set, case), with or without refinement trials,
+            # added in ascending order (series, run, shot); "dry": only count them
+            if u == "/api/refine/queue_select":
                 d = need_data(cfg)
-                sg = [k for k in singles(cfg) if tuple(k.split("|")) in d["pos"]]  # hits only
+                g = str(body.get("group") or "kept")
+                if g not in HIT_SETS and not g.lstrip("-").isdigit():
+                    raise ValueError(f"not a hit selection: {g!r}")
+                idx = hit_selection(cfg, p, d, g, body.get("case"), body.get("mode") or "full")
+                ks = ["|".join(d["keys"][i]) for i in idx]
+                tr = body.get("trials") or "any"
+                if tr in ("with", "without"):
+                    wt = set(refine_store(cfg).keys_with_trials())
+                    ks = [k for k in ks if (k in wt) == (tr == "with")]
+                ks = hit_key_order(ks)
+                cur0 = set(p["selection"].get("refine") or [])
+                res = {"match": len(ks), "in_queue": sum(k in cur0 for k in ks)}
+                if body.get("dry"):
+                    return self._send(200, {**res, "new": res["match"] - res["in_queue"]})
                 added = []
 
                 def upd(q_):
-                    cur = q_["selection"].setdefault("refine", [])
-                    added[:] = [k for k in sg if k not in cur]
+                    cur = [k for k in q_["selection"].setdefault("refine", []) if k]
+                    have = set(cur)
+                    added[:] = [k for k in ks if k not in have]
                     q_["selection"]["refine"] = cur + added
 
-                return self._send(
-                    200, {"refine": update_project(upd)["selection"]["refine"], "added": len(added)}
-                )
+                q = update_project(upd)["selection"]["refine"]
+                return self._send(200, {**res, "added": len(added), "refine": q})
             # the account's spreadsheets and the document's sheets (a task)
             if u == "/api/runlog/lists":
                 return self._send(200, {"task": start_task("runlog", runlog_lists, cfg)})
@@ -6041,24 +6102,6 @@ class Handler(BaseHTTPRequestHandler):
                     ]
 
                 return self._send(200, {"gs_sheets": update_project(upd)["config"]["gs_sheets"]})
-            # every hit with refinement trials (e.g. to look at the results)
-            if u == "/api/refine/queue_trials":
-                d = need_data(cfg)
-                tk = [
-                    k
-                    for k in refine_store(cfg).keys_with_trials()
-                    if tuple(k.split("|")) in d["pos"]
-                ]
-                added = []
-
-                def upd(q_):
-                    cur = q_["selection"].setdefault("refine", [])
-                    added[:] = [k for k in tk if k not in cur]
-                    q_["selection"]["refine"] = cur + added
-
-                return self._send(
-                    200, {"refine": update_project(upd)["selection"]["refine"], "added": len(added)}
-                )
             if u == "/api/refine/save":
                 st = refine_store(cfg)
                 b = int(body.get("binning") or b0_of(cfg))
@@ -6325,26 +6368,9 @@ class Handler(BaseHTTPRequestHandler):
                                         "hits": len(d["keys"]), "hits_case": int(cm.sum()), "mode": "full"})  # fmt: skip
             if u.path == "/api/hitlist":
                 d = need_data(cfg)
-                keep, _ = selection_sets(p, d)
-                g = qs.get("group", "kept")
-                cm = case_mask(d, qs.get("case"))
-                grp = d["cgroup"] if qs.get("mode") == "cases" else d["group"]
-                if g == "kept":
-                    sel = cm & np.isin(d["group"], keep)
-                elif g == "all":
-                    sel = cm
-                # yours and the reference labels
-                elif g in (
-                    "labelled",
-                    "labelled_user",
-                    "singles",
-                ):
-                    ks = (set(read_labels(cfg)) | set(reference_labels(cfg)) if g == "labelled"
-                          else set(read_labels(cfg)) if g == "labelled_user" else set(singles(cfg)))  # fmt: skip
-                    sel = cm & np.array(["|".join(k) in ks for k in d["keys"]])
-                else:
-                    sel = cm & (grp == int(g))
-                idx = np.where(sel)[0]
+                idx = hit_selection(
+                    cfg, p, d, qs.get("group", "kept"), qs.get("case"), qs.get("mode")
+                )
                 pr = d["p"][idx]
                 labels = read_labels(cfg)
                 finals = refine_store(cfg).finals()
@@ -6368,6 +6394,9 @@ class Handler(BaseHTTPRequestHandler):
                     o = np.argsort([float(d["q"][i]["rq_fit"]) for i in idx], kind="stable")
                 elif order == "unlabelled":
                     o = np.argsort(done, kind="stable")
+                elif order == "name":  # ascending: series, run, shot (numbers as numbers)
+                    nk = [[natural_key(x) for x in d["keys"][i]] for i in idx]
+                    o = np.array(sorted(range(len(idx)), key=nk.__getitem__), int)
                 else:
                     o = np.arange(len(idx))
                 idx = idx[o]
@@ -6486,13 +6515,20 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/refine/queue":
                 st = refine_store(cfg)
                 q = p["selection"].get("refine", [])
-                return self._send(
-                    200,
-                    {
-                        "refine": q,
-                        "info": {k: {"trials": st.n_trials(k), "final": st.final(k)} for k in q},
-                    },
-                )
+                d = run_data(cfg)
+                labels, refl = read_labels(cfg), reference_labels(cfg)
+
+                # trials, final; the hit's condition, group and labels (when in the processing)
+                def qinfo(k):
+                    i = d["pos"].get(tuple(k.split("|"))) if d is not None else None
+                    a, b = d["case"][i].tolist() if i is not None else (None, None)
+                    return {"trials": st.n_trials(k), "final": st.final(k),
+                            "fluence": a if a is None or np.isfinite(a) else None,
+                            "delay": b if b is None or np.isfinite(b) else None,
+                            "group": int(d["group"][i]) if i is not None else None,
+                            "label": labels.get(k), "ref": refl.get(k)}  # fmt: skip
+
+                return self._send(200, {"refine": q, "info": {k: qinfo(k) for k in q}})
             if u.path == "/api/refine/shot":
                 res = refine_shot(cfg, qs["key"], qs.get("binning"))
                 q = p["selection"].get("refine", [])

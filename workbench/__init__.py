@@ -6,7 +6,7 @@ their shared helpers and the data locations (``workbench.lib.paths``), ``workben
 detector codes.
 """
 
-__version__ = "1.1.0"  # CDI Workbench release (semantic versioning; see CHANGELOG.md)
+__version__ = "1.2.0"  # CDI Workbench release (semantic versioning; see CHANGELOG.md)
 
 
 def Versions() -> dict:

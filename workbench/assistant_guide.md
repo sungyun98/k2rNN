@@ -326,19 +326,25 @@ All of them write into one processing: <data directory>/processing/<Processing n
   output in either placement) and the pattern (background-subtracted, raw counts or the run template) in interactive
   viewers (colour map, invert, log, min / max, auto, fit, wheel zoom, drag to pan, pixel read-out; a quick preview
   first, the full pattern after a moment); a strip of the hits of the chosen group or selection (all kept groups, all
-  hits, labelled hits yours + reference, labelled singles, yours only, or one group) and case, in an order (most
-  uncertain first, likely singles first, likely multiples first, unlabelled first, fitted ⟨RF⟩q, as stored); labels
-  Single / Multiple / Non-hit / Clear (keys S, M (or N), H, C; Non-hit = a background for step 5; S, M and H move on
-  to the next hit; arrows move; your labels have solid borders, reference labels dashed; a green bar under a thumbnail
-  = p(single)); the recommendation (the recommended button is highlighted; "Update recommendations" refits); "Send to
-  Refine" (R). Below the strip: the labelled singles per fluence and delay (a bar chart per fluence, a bar per delay:
-  singles and multiples stacked, labelled / hits below; yours and the reference labels, as the delay tree counts
-  them).
+  hits, labelled hits yours + reference, labelled singles, labelled multiples, yours only, or one group) and case, in
+  an order (most uncertain first, likely singles first, likely multiples first, unlabelled first, fitted ⟨RF⟩q, name:
+  prefix, run, shot ascending with numbers as numbers, as stored); a filter line below (prefix / run / shot: each list
+  offers what the listed hits contain, ascending; "clear"); labels Single / Multiple / Non-hit / Clear (keys S, M (or
+  N), H, C; Non-hit = a background for step 5; S, M and H move on to the next hit; arrows move; your labels have solid
+  borders, reference labels dashed; a green bar under a thumbnail = p(single)); the recommendation (the recommended
+  button is highlighted; "Update recommendations" refits); "Send to Refine" (R) for the shown hit; tick boxes at the
+  top left of the thumbnails (key T ticks the shown hit; "all shown" / "none"; ticks stay across groups and filters)
+  and "Send the ticked to Refine" (in ascending order; clears the ticks). Below the strip: the labelled singles per
+  fluence and delay (a bar chart per fluence, a bar per delay: singles and multiples stacked, labelled / hits below;
+  yours and the reference labels, as the delay tree counts them).
 - Refine:
-  - Queue: hits sent from Hits, "+ all labelled singles", "+ all with trials" (every hit with at least one trial);
-    trial counts and the final choice per hit; tick all / none / those with trials; "remove the ticked" takes hits out
-    of the queue only (their trials, finals, supports and masks stay and come back with the hit); tick hits to save
-    them.
+  - Queue: hits sent from Hits, or "+ Add hits…" (a dialog: a selection or group as in Hits, a case, with or without
+    refinement trials; it counts the matches first; quick choices "labelled singles" and "every hit with trials";
+    added in ascending order); a filter (case, prefix, run, shot) shows part of the queue; trial counts and the final
+    choice per hit; tick all / none / those with trials (all and with trials act on the shown hits; the ticks of hidden
+    hits stay and count); "remove the ticked" takes hits out of the queue only (their trials, finals, supports and
+    masks stay and come back with the hit); tick hits to save them. The New trial card shows the hit on display: its
+    fluence and delay, group and label.
   - Views: Input = the background-subtracted pattern with an editable pattern mask (bins treated as unknown). Result =
     the object with an editable support, its diffraction |F x|^2 scaled to the input, or the residual
     (I - m) / sqrt(m + 1) (masked bins 0; zoom linked to the input); the mask is edited on the input or the

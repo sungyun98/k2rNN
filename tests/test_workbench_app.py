@@ -162,3 +162,23 @@ def test_writes_stay_inside_configured_directories(server):
     assert code == 200 and os.path.isdir(r["path"])
     code, r = _post(base, "/api/mkdir", {"path": "/", "name": "workbench_test_should_fail"})
     assert "error" in r
+
+
+def test_natural_order_and_label_sets(tmp_path, monkeypatch):
+    """Hits' name order (numbers as numbers); the labelled singles / multiples (yours first)."""
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    sys.path.insert(0, REPO)
+    app = pytest.importorskip("workbench.app")
+    keys = ["Au_10|2|1", "Au_2|10|0", "Au_2|9|11", "Au_2|9|2", "au_1|1|0"]
+    want = ["au_1|1|0", "Au_2|9|2", "Au_2|9|11", "Au_2|10|0", "Au_10|2|1"]
+    assert app.hit_key_order(keys) == want
+    user, ref = tmp_path / "labels_user.csv", tmp_path / "labels_ref.csv"
+    user.write_text("series,run,shot,label\na,1,1,Single\na,1,2,Multiple\na,1,3,Non-hit\n")
+    ref.write_text(
+        "series,run,shot,label\na,1,2,Single\na,1,3,Multiple\na,1,4,Non-single\na,1,5,Multiple\n"
+        "a,1,6,Single\na,1,7,Non-hit\n"
+    )
+    monkeypatch.setenv("CDI_WORKBENCH_LABELS", str(user))
+    cfg = {"reference_labels": [str(ref)], "cache_dir": str(tmp_path), "data_dir": str(tmp_path)}
+    assert app.singles(cfg) == ["a|1|1", "a|1|6"]
+    assert app.multiples(cfg) == ["a|1|2", "a|1|4", "a|1|5"]
