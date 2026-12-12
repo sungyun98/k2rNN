@@ -106,7 +106,7 @@ understand what they see.
   ⟨RF⟩q, which treat the noise and the background properly and are on the same footing as the k2rNN output (lower is
   better).
 - Common problems: twin mixing (stripes, a doubled object), a too large support (noise around the object, blurry
-  edges), a too small support (truncated object), stagnation (try RAAR or GPS, more starts, a better support), missing
+  edges), a too small support (truncated object), stagnation (try RAAR or GPS, more seeds, a better support), missing
   low q (unconstrained overall shape; the model helps here), a wrong beam centre (asymmetric artefacts).
 
 ## The reconstruction model
@@ -280,7 +280,7 @@ All of them write into one processing: <data directory>/processing/<Processing n
   and / or 4 from the data) | none | 3 | 4 (a given order without a density valley tries "all polygons" and a minority
   cut, else cuts at its level: 0.31 for triangles, 0.19 for squares).
 - Resources (the Pipeline tab's resources panel; saved on change). The CPU and GPU rules of the whole program:
-  - CPU workers: photon cache = 8 (steps 3a / 3b and Refine's other binnings; more parallel readers of the raw frames
+  - CPU workers: photon cache (3a / 3b) = 8 (also Refine's other binnings; more parallel readers of the raw frames
     only slow the network file system down); CPU workers: other steps = a quarter of the CPU threads (2-32).
   - GPUs = every GPU of the computer (one list for every task). The first checked GPU runs the work inside the GUI
     (k2rNN in Hits and Refine, the fitted ⟨D⟩q / ⟨RF⟩q, Refine trials with one start, the run viewer's

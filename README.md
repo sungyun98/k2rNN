@@ -241,8 +241,9 @@ processing steps of the paper from the raw detector frames, (1) indexing the sho
 pump setting, (2) the beam centre and frame statistics, (3) preprocessing and compressed caches,
 (4) the global gain for photon conversion, (5) background estimation and hit finding,
 (6) reconstruction of the hits by k2rNN with ⟨<i>R</i><sub>F</sub>⟩<sub><i>q</i></sub>, ⟨<i>D</i>⟩<sub><i>q</i></sub> and embeddings, and (7) grouping by
-k-means clustering, and offers the views to inspect, label (single or multiple particles), refine
-(iterative phase retrieval), export and analyse the hits (shape and delay-tree analyses). An
+k-means clustering, and offers the views to inspect, label (single or multiple particles, or
+non-hits), refine (iterative phase retrieval) and export the hits, with a basic first overview of
+their shape and orientation per delay (the delay tree; not a finished analysis). An
 optional local vision-language model (Qwen3.5-9B) names groups and powers an assistant. It ships
 with the detector codes of the JUNGFRAU 4M at PAL-XFEL (2020A–2026B).
 
