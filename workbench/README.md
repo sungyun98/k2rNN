@@ -89,8 +89,8 @@ instance its own port and state directory.
 - **Writes are confined.** The application writes only inside its state and log directories and the
   configured data, cache, run-viewer-cache and CSV directories. These cover labels, names,
   comments, exports, run-log CSVs and new folders. A write directory may not lie inside a raw data
-  directory. New folders can also be made inside the directory the server was started from, to
-  create the data directory itself.
+  directory. New folders can also be made inside your home directory or the directory the server
+  was started from, to create the data directory itself.
 - **Delete is limited.** The *Files* dialog deletes only items the steps or the GUI made, inside
   those directories. The raw data are never written.
 - **No external services.** The application contacts nothing except Google Sheets, when you use
@@ -104,6 +104,8 @@ instance its own port and state directory.
 - **Groups.** The k-means groups of step 7, with representatives, names and the default exclusion.
   Keep or exclude groups for the later steps. Groups can be shown per case (fluence + delay), with
   the full-data groups or with the optional per-case grouping (step 7b).
+- **Image viewers.** Every viewer expands to the browser window (⤢; back with *✕ close*) with a
+  colour bar to drag the value range, e.g. for mask edits in Refine.
 - **Hits.** One hit at a time: its reconstruction and pattern in interactive viewers, plus a strip
   of the hits of a group or selection (e.g. the labelled singles or multiples) in a chosen order
   (e.g. the recommendation's priority, or by name: prefix, run and shot in ascending order),
@@ -113,21 +115,22 @@ instance its own port and state directory.
   Send the shown hit to Refine (key R), or tick hits on the strip (key T) and send them together.
 - **Refine.** Iterative refinement of queued hits with the `phaseretrieval` package (GPS-R, GPS-F,
   HIO, RAAR). Hits join the queue from Hits or by *Add hits* (a selection or group, a case, with or
-  without trials); a filter (case, prefix, run, shot) shows part of a long queue. Trials start from k2rNN's output (or random phases) with an editable support and
-  pattern mask. Every trial is kept with its fitted ⟨<i>D</i>⟩<sub><i>q</i></sub> and ⟨<i>R</i><sub>F</sub>⟩<sub><i>q</i></sub> until you remove it, and a trial
+  without trials); a filter (case, prefix, run, shot) shows part of a long queue. Trials start
+  from k2rNN's output (or random phases) with an editable support and pattern mask. Every trial is kept with its fitted ⟨<i>D</i>⟩<sub><i>q</i></sub> and ⟨<i>R</i><sub>F</sub>⟩<sub><i>q</i></sub> until you remove it, and a trial
   can become the hit's final image. A hit can also be made at another binning: its template, its
   pattern and k2rNN's output are made again from the raw data. Export the ticked hits as HDF5,
   MATLAB, NumPy or PyTorch files, with every trial, its parameters and its metrics.
-- **Delay tree.** The labelled singles per fluence and delay, by shape class and orientation, with
-  the optimal transport between consecutive delays and the population statistics. The assistant
-  writes comments on its panels.
+- **Delay tree.** A basic first overview of the labelled singles per fluence and delay, by shape
+  class and orientation, with the optimal transport between consecutive delays and the population
+  statistics. The assistant writes comments on its panels. It is not a finished analysis and may
+  not show what you are looking for: scientific conclusions need an analysis tuned to the data.
 - **Run viewer.** One or several runs, read from the photon cache, the viewer's own cache or the raw
   files. It shows photons and the hit fraction, sets the centre by hand or automatically, changes
   the binning and reconstructs with one click. Its labels go to `labels_viewer.csv`, which can be
   used as a reference label file. Its run table shows each run's median photons per shot (marked
   below step 5's dark level) and takes **run labels**: *White background* (X-rays without sample:
-  never a hit, never in a background template; step 5 reports how well the nearest template fits
-  it) and *Dark background* (no X-rays: left out of step 5 and everything after it). They are kept
+  never a hit, never in a background pool; its template stands in for a run without background
+  candidates, and step 5 reports how well the nearest run's template fits it) and *Dark background* (no X-rays: left out of step 5 and everything after it). They are kept
   in `run_labels.csv` next to your labels.
 
 ## The processing steps
@@ -142,7 +145,7 @@ the configuration or the data. Steps 4-6 update only new or changed runs when po
 | 2b | `beam_centre` | finds the beam centre from the brightest shots (Friedel symmetry) |
 | 3a / 3b | `index_cache cache` | builds the photon cache: crops around the beam centre, binned, one compressed HDF5 file per run (3b: chosen runs only) |
 | 4 | `photon_stats` | estimates the global gain and the photons of every shot |
-| 5 | `hits` | makes per-run background templates from strictly clean shots and finds the hits (every shot outside the template pool; see below) |
+| 5 | `hits` | makes per-run background templates from strictly clean shots and finds the hits (every shot outside its run's background pool; see below) |
 | 6 | `reconstruct` | reconstructs every hit with k2rNN, computes ⟨<i>R</i><sub>F</sub>⟩<sub><i>q</i></sub> and ⟨<i>D</i>⟩<sub><i>q</i></sub> (coherence fitted, the run template as known background) and the real-space and pattern embeddings |
 | 7a | `grouping group` | k-means grouping of the reconstructions, with k chosen by clustering stability, and the default exclusion |
 | 7b | `grouping condition` | optional: the same per case (fluence + delay) |
@@ -154,8 +157,8 @@ started, and wait in a queue when none is free.
 
 ### Step 5: background templates and hits
 
-A shot's background template is subtracted from every pattern of its run, so a hit inside the
-template pool distorts them all, while a background taken for a hit only costs a little time later
+A run's background template is subtracted from every pattern of the run, so a hit inside the
+background pool distorts them all, while a background taken for a hit only costs a little time later
 (step 7 groups such shots apart). Step 5 therefore keeps the pool strictly clean and calls every
 other shot a hit. It assumes nothing about the hit rate: it works when most shots are backgrounds
 and when nearly all are weak hits.
@@ -219,7 +222,7 @@ folder browsers start in your home directory.
 | `viewer_cache_dir` | empty: `<data>/viewer_cache` | the run viewer's own cache and labels |
 | `raw_dir` | none | directories that contain the run directories (read only) |
 | `run_log` | none | run-log CSV files (one row per run) |
-| `log_col_series`, `log_col_run`, `log_col_fluence`, `log_col_delay` | `Prefix`, `Run #`, `Fluence`, `Delay` | the run-log columns: the series (prefix of the run's raw file names), the run number, the pump fluence (any unit; 0 = no pump) and the delay (in ps) |
+| `log_col_series`, `log_col_run`, `log_col_fluence`, `log_col_delay` | `Prefix`, `Run #`, `Fluence`, `Delay` | the run-log columns: the prefix of the run's raw file names (the series of the label and export files), the run number, the pump fluence (any unit; 0 = no pump) and the delay (any unit given in the column name, e.g. `Delay (fs)`; without one, ps) |
 | `sample_filter` | none (all runs) | keep only series that contain one of these texts |
 | `detector_code` | `jf4m_palxfel_v3` (the latest bundled code) | a detector code file or bundled name ([Detector codes](#detector-codes)) |
 | `reference_labels` | none | earlier label files (CSV: series, run, shot, label) |
@@ -268,7 +271,8 @@ the same variables and call `python -m workbench.steps.<step> --help` from the r
 The assistant is a local vision-language model (Qwen3.5-9B). Its tasks:
 
 - answer questions on the program, the data and the physics, and propose actions that run only
-  when you press Apply;
+  when you press Apply (each shown in words, e.g. "set Binning = 3 × 3"; the exact action in its
+  tooltip);
 - look at a group, a hit or a delay-tree panel;
 - propose group names and descriptions, saved on Apply;
 - write comments on the delay tree.
@@ -328,8 +332,8 @@ writes one CSV per sheet (tab), which is added to the run logs.
    outside the repository; never commit it.
 3. Share the spreadsheet with the service account's e-mail address (`client_email` in the key
    file), with viewer rights.
-4. Install the `[sheets]` extra. In the configuration section *Run log from Google Sheets*, set the
-   key file, then choose the document and the sheets.
+4. Install the `[sheets]` extra. In the *Browse…* dialog of *Run logs (CSV)*, tab *Google Sheet*,
+   set the key file, then choose the document and the sheets.
 
 The sheets need the four run-log columns named in the configuration (`log_col_*`; default `Prefix`,
 `Run #`, `Fluence` and `Delay`), and the CSV is written with the same names. The CSV adds

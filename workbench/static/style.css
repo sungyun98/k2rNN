@@ -156,3 +156,13 @@ button.b:disabled { opacity:.45; cursor:default; }
 .rhit b { font:12px ui-monospace, monospace; word-break:break-all; }
 .rhit:empty { display:none; }
 .imgrid { display:grid; grid-template-columns:130px minmax(0, 1fr); gap:6px 10px; align-items:center; } .imgrid select { width:100%; }
+/* an image view expanded to the window (the same view: edits and tools stay), with its colour bar */
+.iv-body { display:flex; } .iv-body > .iv-wrap { flex:1 1 auto; min-width:0; }
+.iv-cbx { display:none; }
+.iv-maxb { position:absolute; top:6px; right:6px; z-index:2; padding:0 5px !important; opacity:.65; background:rgba(255,255,255,.9); }
+.iv-maxb:hover, .iv-maxb.on { opacity:1; } .iv-maxb.on { font-weight:600; }
+.iv.iv-max { position:fixed; inset:8px; z-index:45; display:flex; flex-direction:column; box-shadow:0 10px 40px rgba(15,23,42,.45); }
+.iv.iv-max .iv-body { flex:1 1 auto; min-height:0; } .iv.iv-max .iv-wrap { height:auto; border-radius:0 0 0 6px; }
+.iv.iv-max .iv-cbx { display:block; width:118px; flex:0 0 118px; background:#fff; cursor:ns-resize; border-left:1px solid var(--line); }
+body.iv-maxed { overflow:hidden; }
+.iv.iv-max .iv-bar, .iv.iv-max .iv-tools { min-height:0 !important; }  /* not aligned with the tiles beside it */

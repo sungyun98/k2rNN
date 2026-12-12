@@ -430,7 +430,7 @@ def refine(
             d for d in devs if vb[d]["cap"] < 1
         ]  # a GPU filled by others (e.g. the VLM, a step) is left out
         if len(dropped) == len(devs):
-            raise RuntimeError("not enough free GPU memory for one start: " + ", ".join(
+            raise RuntimeError("not enough free GPU memory for one seed: " + ", ".join(
                 f"{d} {v['free_gib']} GiB free" for d, v in vb.items()))  # fmt: skip
         devs = [d for d in devs if d not in dropped]
         cap = min(vb[d]["cap"] for d in devs)
@@ -644,7 +644,7 @@ def refine(
                         with dlock:
                             done[0] += 1
                         if progress:
-                            progress(f"batch {done[0]} / {nb} ({n} starts, {bs} per batch{f', limited by free GPU memory from {want}' if limited else ''}, "
+                            progress(f"batch {done[0]} / {nb} ({n} seeds, {bs} per batch{f', limited by free GPU memory from {want}' if limited else ''}, "
                                      f"{len(devs)} GPU{'s' if len(devs) > 1 else ''}{f'; left out (full): {dropped}' if dropped else ''})")  # fmt: skip
             except Exception as e:  # noqa: BLE001
                 errors_.append(e)
@@ -922,8 +922,8 @@ class RefineStore:
         # a trial with descendants stays (their origin)
         if n is not None and self.descendants(key, n):
             ds = self.descendants(key, n)
-            raise ValueError(f"trial #{int(n)} is the start of trial{'s' if len(ds) > 1 else ''} "
-                             f"{', '.join('#' + str(x) for x in ds)}: remove {'them' if len(ds) > 1 else 'it'} first")  # fmt: skip
+            raise ValueError(f"{', '.join('#' + str(x) for x in ds)} started from trial #{int(n)}: "
+                             f"remove {'them' if len(ds) > 1 else 'it'} first")  # fmt: skip
         keep = [] if n is None else [t for t in tr if t["n"] != int(n)]
         if self.final(key) is not None and (n is None or self.final(key) == int(n)):
             self.set_final(key, None)  # the chosen final trial removed: back to the k2rNN output

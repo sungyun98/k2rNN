@@ -120,8 +120,8 @@ SCHEMA = [
     ("raw_dir", "Raw data directories", [], "dirs", None, "Data",
      "directories that contain the run directories (read only); a run is taken from the first that has it"),
     ("run_log", "Run logs (CSV)", [], "files", None, "Data",
-     "one row per run (e.g. a Google Sheets log: File > Download > Comma-separated values, or the Google Sheets import "
-     "below); several are read in turn"),
+     "one row per run (e.g. a Google Sheets log: File > Download > Comma-separated values, or the Google Sheet tab of "
+     "Browse… here); several are read in turn"),
     ("gs_key", "Service-account key (JSON)", "", "file", None, SECG,
      "your Google service account's key file (see the README); share the spreadsheet with the account's e-mail "
      "(client_email in the key file); read only. Keep the key file outside the repository"),
@@ -131,22 +131,23 @@ SCHEMA = [
     ("gs_csv_dir", "CSV directory", "", "dir", None, SECG,
      "where the sheets' CSVs are written, <directory>/<sheet>.csv (empty: <data directory>/run_logs): "
      "the four run-log columns (named as below), Cached, Log; each is added to the run logs"),
-    ("log_col_series", "Log column: series (file-name prefix)", "Prefix", "select", "@log_columns", "Data",
-     "the column of the run log with the series, the prefix of the run's raw file names"),
+    ("log_col_series", "Log column: prefix (series)", "Prefix", "select", "@log_columns", "Data",
+     "the column of the run log with the prefix of the run's raw file names (the series of the label and export files)"),
     ("log_col_run", "Log column: run number", "Run #", "select", "@log_columns", "Data", "the column with the run number"),
     ("log_col_fluence", "Log column: pump fluence", "Fluence", "select", "@log_columns", "Data",
      "the column with the pump fluence (any unit, e.g. 'Fluence (mJ/cm2)'; 0 = no pump)"),
     ("log_col_delay", "Log column: delay", "Delay", "select", "@log_columns", "Data",
-     "the column with the pump-probe delay in ps (a unit in parentheses in the name is shown, e.g. 'Delay (ps)')"),
-    ("sample_filter", "Series to include", [], "texts", None, "Data",
-     "only the runs whose series contains one of these texts (no entry: all runs)"),
+     "the column with the pump-probe delay (any unit: a unit in parentheses in the column name is shown, e.g. 'Delay (fs)'; without one, ps)"),
+    ("sample_filter", "Prefixes to include", [], "texts", None, "Data",
+     "only the runs whose prefix contains one of these texts (no entry: all runs)"),
     ("detector_code", "Detector code", "jf4m_palxfel_v3", "file", "@detectors", "Data",
      "a Python file with the detector geometry and the raw-file layout (see the README to add one); bundled for the "
      "PAL-XFEL JUNGFRAU 4M: workbench/detectors/jf4m_palxfel_v1.py (2020A-2023B), v2 (2024A-2024B), v3 (2025A-2026B)"),
     ("reference_labels", "Reference label files (CSV)", [], "files", None, "Data",
-     "earlier classifications, one file per source (columns series, run, shot, label = Single / Multiple; the source is "
-     "the file name without labels_, e.g. labels_viewer.csv); their singles join yours for the delay tree and the "
-     "queue; yours take precedence, and between files the first listed wins"),
+     "earlier labels, one file per source (columns series, run, shot, label = Single / Multiple / Non-hit; the source "
+     "is the file name without labels_, e.g. labels_viewer.csv); used like your labels by step 5, the recommendations, "
+     "the delay tree and the label selections of Hits / Refine; yours take precedence, and between files the first "
+     "listed wins"),
     ("model_path", "k2rNN checkpoint", "", "file", None, SECM,
      "the k2rNN weights used by step 6 and inside the GUI; empty: $CDI_WORKBENCH_MODEL, else pretrained/k2rnn.pt in "
      "the repository (a relative path is taken relative to the repository root)"),
@@ -161,14 +162,16 @@ SCHEMA = [
     ("vllm_python", "vLLM Python (optional)", "", "file", None, SECM,
      "the Python executable of a separate environment with vLLM installed, for the faster vLLM engine of the "
      "assistant; empty: $CDI_WORKBENCH_VLLM_PYTHON; none: the transformers engine in the GUI's process"),
-    ("binning", "Binning", 2, "select", [1, 2, 3, 4], SEC3,
-     "pixels per bin of the 512 x 512-bin model input: steps 3a / 3b cache this binning (and always 2), steps 5 and 6 "
-     "and the Hits / Refine tabs use it; the model's 64 x 64 output window covers 1 / 8 of the real-space field of view, which "
-     "shrinks with the binning (larger pattern pixels: a larger q range): a smaller binning fits larger objects, a larger "
-     "binning gives small objects more pixels (Refine can try other binnings per hit)"),
+    ("binning", "Binning", 2, "select", [{"value": b, "text": f"{b} × {b}"} for b in (1, 2, 3, 4)], SEC3,
+     "detector pixels per bin side for the 512 × 512-bin model input (2 × 2: 4 pixels per bin). Steps 3a / 3b cache "
+     "this binning (and always 2 × 2); steps 5 and 6 and the Hits / Refine tabs use it. A larger binning covers a "
+     "larger q range and so a smaller real-space field of view, of which the model's 64 × 64 output window is 1/8: "
+     "a smaller binning fits larger objects, a larger one gives small objects more pixels (Refine can try other "
+     "binnings per hit)"),
     ("saturation", "Saturation threshold", None, "float", None, SEC3,
      "steps 3a / 3b mask the pixels at or above this value; empty: no saturation mask"),
-    ("saturation_unit", "Saturation unit", "raw", "select", ["raw", "photon"], SEC3, "unit of the saturation threshold"),
+    ("saturation_unit", "Saturation unit", "raw", "select", [{"value": "raw", "text": "raw (detector units)"},
+     {"value": "photon", "text": "photons"}], SEC3, "unit of the saturation threshold"),
     ("cache_workers", "CPU workers: photon cache (3a / 3b)", 8, "int", None, "Resources",
      "worker processes that read the raw frames and write the photon cache (steps 3a / 3b; also Refine's other "
      "binnings): every shot of every run is read from the raw files; on a network file system more than ~8 parallel "
@@ -182,24 +185,26 @@ SCHEMA = [
      "overwriting (the photon cache of step 3 is separate: the Cache directory)"),
     ("hit_method", "Step 5 method", "dq_structure", "select", "@hit_methods", SEC5,
      "how step 5 builds each run's background template and calls the hits (each choice has its own tooltip): "
-     "every shot outside the template's pool is a hit, so a cleaner pool means more hits; changing it marks "
+     "every shot outside the background pool is a hit, so a cleaner pool means more hits; changing it marks "
      "step 5 as outdated"),
     ("excess_sigma", "No-excess threshold (sigma)", 0.0, "float", None, SEC5,
-     "step 6: a hit whose photons above the run template are ≤ this × √(template photons) is a non-hit (group −2)"),
+     "step 6: a hit whose photons above the run template are ≤ this × √(template photons) goes to group −2 (no excess photons, excluded by default)"),
     ("kmin_share", "Largest group share (k_min)", 0.2, "float", None, SEC5,
      "step 7: the smallest number of groups is the first whose largest group holds at most this share of the hits"),
     ("kmax", "Most groups (k_max)", 32, "int", None, SEC5, "step 7: the largest number of groups tried"),
     ("pattern_weight", "Pattern-embedding weight", None, "float", None, SEC5,
      "step 7 also uses k2rNN's pattern embedding with this weight (0–1, e.g. 0.25); empty: the real-space "
      "embedding only"),
-    ("pattern_prep", "Pattern-embedding scaling", "z", "select", ["z", "l2z"], SEC5,
-     "step 7, the recommendations and the delay tree (+): z: z-score per feature; l2z: L2 per hit, then z-score"),
+    ("pattern_prep", "Pattern-embedding scaling", "z", "select", [{"value": "z", "text": "z: z-score per feature"},
+     {"value": "l2z", "text": "l2z: L2-normalised per hit, then z-score"}], SEC5,
+     "how the pattern embedding is scaled before it joins the real-space one, wherever its weight is above 0 (step 7, "
+     "the recommendations, the delay tree): z: z-score per feature; l2z: L2-normalised per hit, then z-score"),
     ("centre_file", "Beam centre file (step 2b)", "", "file", "@centre_files", SECA,
      "the beam centre of the cache crops of steps 3a / 3b and of the run viewer's configured centre; empty: step 2b's "
      "result, <data directory>/beam_centre.json (changing the centre makes step 3a rebuild every cached run)"),
     ("grouping", "Grouping (step 7)", "realspace", "combo", "@groupings", SECA,
-     "the grouping the Groups / Hits tabs and the + steps use: step 7 sets it to its result when it finishes "
-     "(realspace, or realspace+pattern<weight>); pick an earlier one to go back"),
+     "the grouping the Groups / Hits tabs and the + steps use: step 7a sets it to its result when it finishes "
+     "(realspace, or realspace+pattern<weight>, with _l2 for the l2z scaling); pick an earlier one to go back"),
     ("recommend_pattern_weight", "Recommendation: pattern-embedding weight", 0.5, "float", None, SECP,
      "step + Update the recommendations: its classifier (learning from your labels and the reference labels, yours "
      "taking precedence on the same hit) also uses k2rNN's pattern embedding with this weight, as step 7's (0–1: "
@@ -207,7 +212,7 @@ SCHEMA = [
     ("tree_pattern_weight", "Tree: pattern-embedding weight", 0.0, "float", None, SECP,
      "the delay tree's similarity (node medoids, transport cost, delay similarity) also from k2rNN's "
      "pattern embedding with this weight, as step 7's (0–1: 0 = the real-space embedding only, 1 = the pattern "
-     "embedding only); its real-space embedding is made again for refined finals"),
+     "embedding only); its real-space embedding is made again for refined final images"),
     ("tree_round_aspect", "Tree: isotropic below aspect", 1.1, "float", None, SECP,
      "singles with a long / short axis ratio below this form the isotropic class (spheres, regular polygons, rods seen "
      "end-on; 1.1: rods that gradually become isotropic stay elongated until nearly so)"),
@@ -233,16 +238,18 @@ SCHEMA = [
      "auto sectors: the median number of singles per delay and sector at least this (long delays have few singles)"),
     ("gpus", "GPUs", ",".join(str(g) for g in GPUS), "gpus", "@gpus", "Resources",
      "the GPUs of every task. The first checked GPU: the work inside the GUI (k2rNN in Hits and Refine, other "
-     "binnings, the fitted <D>q / <RF>q, Refine trials with one start, the run viewer) and the "
+     "binnings, the fitted ⟨D⟩q / ⟨RF⟩q, Refine trials with one seed, the run viewer) and the "
      "VLM. Long one-GPU steps (7a, 7b, recommendations, delay tree): the next checked GPUs, one step each in the order "
      "started (a step waits for a free one; with one GPU checked, they run one at a time on it). Steps 5-6 and Refine "
      "trials with several seeds: every checked GPU that no long one-GPU step holds. The VLM uses more than the first "
      "GPU only when it needs the memory. Default: every GPU of this computer"),
-    ("vlm_precision", "VLM precision (assistant)", "auto", "select", ["auto", "fp32", "bf16", "fp16"], "Resources",
+    ("vlm_precision", "VLM precision (assistant)", "auto", "select", ["auto", {"value": "fp32", "text": "FP32"},
+     {"value": "bf16", "text": "BF16"}, {"value": "fp16", "text": "FP16 (fallback, less accurate)"}], "Resources",
      "auto: BF16 on GPUs with native BF16; otherwise FP32 (~38 GB, spread over the GPUs when one is too small) if the "
-     "free memory allows, else FP16 (a test precision)"),
-    ("vlm_engine", "VLM engine (assistant)", "auto", "select", ["auto", "vllm", "transformers"], "Resources",
-     "vllm: a vLLM server process of its own (the vLLM Python above; local only, no usage statistics), faster; BF16 on "
+     "free memory allows, else FP16 (a fallback, less accurate)"),
+    ("vlm_engine", "VLM engine (assistant)", "auto", "select", ["auto", {"value": "vllm", "text": "vLLM (own process, faster)"},
+     {"value": "transformers", "text": "transformers (in the GUI's process)"}], "Resources",
+     "vllm: a vLLM server process of its own (the 'vLLM Python' setting under Models; local only, no usage statistics), faster; BF16 on "
      "the first GPU, on the first two when one lacks the memory. transformers: in the GUI's process. auto: vllm when "
      "the vLLM Python is set and the first GPU has native BF16 with BF16 / auto precision, else transformers"),
 ]  # fmt: skip
@@ -624,8 +631,10 @@ def multiples(cfg) -> list:
 
 
 def natural_key(s) -> list:
-    """Sort key comparing the numbers in a text as numbers ("Au_2" before "Au_10")."""
-    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", str(s))]
+    """Sort key comparing the numbers in a text as numbers ("Au_2" before "Au_10"); the text between them in lower
+    case by code point, a name before its longer versions ("Au" < "Au1" < "Au2" < "Au10" < "Au_1"). The GUI's
+    lists sort with the same rule (static/app.js NAT)."""
+    return [int(t) if i % 2 else t.lower() for i, t in enumerate(re.split(r"([0-9]+)", str(s)))]
 
 
 def hit_key_order(keys) -> list:
@@ -683,7 +692,7 @@ STEPS = {  # id: (command, description); {placeholders} from the configuration
                    "the beam centre from the brightest shots of sampled runs (Friedel symmetry; ~2 min)"),
     "s3a_cache": (f"{PIPE}.index_cache cache --centre {{centre_file}} --cache-dir {{cache_dir}} --workers {{cache_workers}} "
                   "--binnings {binnings}{sat}", "the photon cache of all runs: crops around the beam centre, binned "
-                  "(int32 1/128 raw, Bitshuffle-LZ4); runs cached with the same settings are kept"),
+                  "(2 × 2 and the configured binning; one compressed HDF5 file per run); runs cached with the same settings are kept"),
     "s3b_cache_runs": (f"{PIPE}.index_cache cache --centre {{centre_file}} --cache-dir {{cache_dir}} --workers {{cache_workers}} "
                        "--binnings {binnings}{sat} --runs {runs}",
                        "the photon cache of chosen runs (the same files as 3a, which keeps them; the run viewer reads "
@@ -692,9 +701,9 @@ STEPS = {  # id: (command, description); {placeholders} from the configuration
                    "the global gain and the photons of every shot"),
     "s5_hits": (f"{PIPE}.hits --name {{processing}} --method {{method5}} --binning {{binning}} --workers {{workers}} "
                 "--labels {labels5} --run-labels {run_labels5}",
-                "per-run background templates (Step 5 method); hits = the shots outside the background pool"),
+                "per-run background templates (Step 5 method); hits = every shot outside its run's background pool"),
     "s6_reconstruct": (f"{PIPE}.reconstruct --name {{processing}} --cache {{cache_dir}} --excess-sigma {{excess_sigma}}",
-                       "k2rNN's reconstruction of every hit, its data consistency (<D>q, <RF>q), the real-space and "
+                       "k2rNN's reconstruction of every hit, its data consistency (⟨D⟩q, ⟨RF⟩q), the real-space and "
                        "pattern embeddings"),
     "s7a_group": (f"{PIPE}.grouping group --name {{processing}} --kmin-share {{kmin_share}} --kmax {{kmax}}"
                   "{pattern}", "k-means groups of the reconstructions (all hits) and the default exclusion"),
@@ -835,7 +844,7 @@ def check_start(step, cfg, force=False):
     if step == "s3b_cache_runs":
         miss = [d for d in miss if d != "s1_index"]
     if miss:
-        raise StepBlocked("first: " + "; ".join(f"step {STEP_NUMBERS[d]} {STEP_TITLES[d]} ({', '.join(st[d]['reasons']) or st[d]['state']})"
+        raise StepBlocked("run first: " + "; ".join(f"step {STEP_NUMBERS[d]} {STEP_TITLES[d]}: {', '.join(st[d]['reasons']) or st[d]['state']}"
                                                 for d in miss), "missing", miss)  # fmt: skip
     old = [d for d in deps if st[d]["state"] in ("outdated", "update") or st[d].get("after")]
     if old and not force and step != "s3b_cache_runs":
@@ -1183,9 +1192,9 @@ def log_columns(cfg):
 # fmt: off
 HIT_METHODS = [  # step 5 --method: (value, drop-down text, tooltip)
     ("dq_structure", "⟨D⟩q + structure tests",
-     "Keeps the background template strictly clean at any hit rate: a shot joins the template's pool only if it "
+     "Keeps the background template strictly clean at any hit rate: a shot joins the background pool only if it "
      "passes four tests against the template: ⟨D⟩q (shell-averaged Poisson deviance), the speckle correlation (fine "
-     "fringes, thin streaks), the radial-profile bump (rings and fringes, also of the first or higher order when the "
+     "fringes and speckles), the radial-profile bump (rings and fringes, also of the first or higher order when the "
      "zeroth is behind the beamstop) and the angular streak (streaks, narrow lobes). Every other shot is a hit. "
      "The slowest; more shots are called hits than with ⟨D⟩q alone (later steps sort them)."),
     ("dq_pool", "⟨D⟩q — pool threshold",
@@ -1218,7 +1227,7 @@ def options(cfg):
                     {
                         "value": x,
                         "text": f"{x}  ({sm['shots']} shots, {round(sm['hit_share'] * sm['shots'])} hits, "
-                        f"binning {sm.get('binning', 2)}; steps 5{', ' + ', '.join(done) if done else ''})",
+                        f"binning {sm.get('binning', 2)} × {sm.get('binning', 2)}; steps 5{', ' + ', '.join(done) if done else ''})",
                     }
                 )
             except Exception:  # noqa: BLE001
@@ -1228,7 +1237,7 @@ def options(cfg):
         try:
             sm = json.load(open(os.path.join(PD(cfg), "grouping", g, "summary.json")))
             nm = (
-                " named"
+                ", named"
                 if os.path.exists(os.path.join(PD(cfg), "grouping", g, "names.json"))
                 else ""
             )
@@ -1263,6 +1272,7 @@ def check_config(upd: dict) -> dict:
     numbers as numbers (empty: the default or none), a select's value one of its options, the processing and grouping
     names folder names, the folders written into outside the raw data directories, the weights within 0-1."""
     sch = {k: (d, kd, opts) for k, _, d, kd, opts, *_ in SCHEMA}
+    lab = {k: lb for k, lb, *_ in SCHEMA}  # the messages name a setting as the page does
     out = {}
     for k, v in upd.items():
         if k not in sch:
@@ -1275,19 +1285,19 @@ def check_config(upd: dict) -> dict:
                 try:
                     v = float(v) if kd == "float" else int(float(v))
                 except (TypeError, ValueError):
-                    raise ValueError(f"{k}: a number, not {v!r}") from None
+                    raise ValueError(f"{lab[k]}: a number, not {v!r}") from None
                 if k in WEIGHTS and not 0 <= v <= 1:
-                    raise ValueError(f"{k}: between 0 and 1")
+                    raise ValueError(f"{lab[k]}: between 0 and 1")
                 if kd == "int" and v < 1:
-                    raise ValueError(f"{k}: at least 1")
+                    raise ValueError(f"{lab[k]}: at least 1")
         elif kd == "select" and isinstance(opts, list):
             vals = [str(o["value"] if isinstance(o, dict) else o) for o in opts]
             if str(v) not in vals:
-                raise ValueError(f"{k}: one of {', '.join(vals)}")
+                raise ValueError(f"{lab[k]}: one of {', '.join(vals)}")
             v = type(d)(v) if isinstance(d, int) and not isinstance(d, bool) else v
         elif kd == "combo" and v not in (None, ""):
             if not NAME_RE.match(str(v)):
-                raise ValueError(f"{k}: letters, digits and _ . + - only (a folder name)")
+                raise ValueError(f"{lab[k]}: letters, digits and _ . + - only (a folder name)")
         elif kd == "dir" and k in WRITE_DIRS and v not in (None, ""):
             raw = (
                 as_list(upd.get("raw_dir"))
@@ -1295,7 +1305,9 @@ def check_config(upd: dict) -> dict:
                 else as_list(load_project()["config"].get("raw_dir"))
             )
             if any(_within(v, r) for r in raw):
-                raise ValueError(f"{k}: not inside a raw data directory (they are read only): {v}")
+                raise ValueError(
+                    f"{lab[k]}: not inside a raw data directory (they are read only): {v}"
+                )
         out[k] = v
     return out
 
@@ -2398,7 +2410,7 @@ METRIC_NOTES = {
     "units": "patterns in photons per bin (the processing's binning, meta.binning; FP32); images in the 64 x 64 window of "
     "the k2rNN output",
     "pattern_raw": "photon counts of the hit (invalid bins 0; valid_mask)",
-    "template": "the run's white-background template (photons)",
+    "template": "the run's background template (photons)",
     "pattern_subtracted": "pattern_raw - template on the valid bins (the refinement input)",
     "model_image": "k2rNN's output in the min-cut placement (the refinement window and init)",
     "final_image": "the hit's final image as shown in Hits and Refine: the chosen trial's object at its own binning and "
@@ -2416,7 +2428,7 @@ METRIC_NOTES = {
     "mask); rf agrees closely with PhaseRetrieval's R, nll is NOT PhaseRetrieval's NLL (no scale fit there)",
     "binnings": "trials.binning: the binning of each trial (meta.binning: the processing's); a trial at another binning "
     "was made from the hit at that binning (arrays pattern_raw_b<b>, template_b<b> (the run's template at b "
-    "from step 5's white-background pool), pattern_subtracted_b<b>, valid_mask_b<b>, user_mask_b<b>, "
+    "from step 5's background pool), pattern_subtracted_b<b>, valid_mask_b<b>, user_mask_b<b>, "
     "model_image_b<b>; meta.model_b<b>: the model's fitted quality there) and its metrics are against that "
     "pattern; algorithm 'model': k2rNN on the pattern with the hand-drawn pattern mask (trials.twin 1: placed as its "
     "twin)",
@@ -2980,7 +2992,7 @@ def assist_start(kind, fn, arg, body, user_text) -> str:
     vlm_require(load_project()["config"])
     # or the vLLM engine's server
     if not (VLM.get("model") is not None or VLM.get("server") is not None):
-        raise ValueError("load the assistant first (Load, top right)")
+        raise ValueError("load the assistant first (Pipeline tab › Assistant › Load)")
     hist = assist_history()
     assist_add("user", kind, user_text)
     body = {**body, "history": hist}
@@ -4705,7 +4717,7 @@ def _gs_auth(cfg: dict) -> str:
     if not key:
         raise ValueError("set the service-account key file first")
     if not os.path.isfile(key):
-        raise ValueError(f"no key file {key}")
+        raise ValueError(f"the key file {key} does not exist")
     return key
 
 
@@ -5190,14 +5202,14 @@ def assistant_subjects(cfg) -> list:
                 out.append(
                     {
                         "subject": {"kind": "tree", "fluence": f, "tile": "population"},
-                        "text": f"delay tree {f}: shape, size and flows",
+                        "text": f"delay tree, fluence {f}: shape, size and flows",
                     }
                 )
             for tc in tree_tiles(v):
                 out.append(
                     {
                         "subject": {"kind": "tree", "fluence": f, "tile": tc},
-                        "text": f"delay tree {f}: {cshort(tc)}",
+                        "text": f"delay tree, fluence {f}: {cshort(tc)}",
                     }
                 )
     return out
@@ -5255,7 +5267,7 @@ def tree_subject(cfg, subj, info=None):
                 )
             if not v["population"]["baseline"]["n"]:
                 raise ValueError(f"fluence {fl}: no baseline singles (the baseline: {v['population'].get('baseline_kind', 'intact')}): "
-                                 "label intact (or delay <= 0) singles in Hits, or choose another baseline (Configuration), then "
+                                 "label intact (or delay ≤ 0) singles in Hits, or choose another baseline (Configuration), then "
                                  "build the tree again")  # fmt: skip
             (system, ask), img, sig = population_comment(cfg, tj, fl, v), population_image(v), None
         else:
@@ -5470,7 +5482,7 @@ def apply_result(cfg, act) -> dict:
     if act["type"] == "set_case_names":
         if act.get("grouping") != os.path.basename(gd):
             raise ValueError(
-                f"these names are of the grouping {act.get('grouping')}, the configured one is {os.path.basename(gd)}: name again"
+                f"these names belong to the grouping {act.get('grouping')}, but the configured grouping is {os.path.basename(gd)}: name the groups again"
             )
         f = inside_root(f"{gd}/cases_names.json", cfg)
         cn = json.load(open(f)) if os.path.exists(f) else {}
@@ -5488,7 +5500,7 @@ def apply_result(cfg, act) -> dict:
         return {"named": sum(len(v) for v in new.values()), "cases": sorted(new)}
     if act.get("grouping") != os.path.basename(gd):
         raise ValueError(
-            f"these names are of the grouping {act.get('grouping')}, the configured one is {os.path.basename(gd)}: name again"
+            f"these names belong to the grouping {act.get('grouping')}, but the configured grouping is {os.path.basename(gd)}: name the groups again"
         )
     groups = {
         int(g["group"])
@@ -5598,7 +5610,7 @@ def chain_start(target=None, vlm=None):
     now; a VLM loaded again later runs alongside the chain's steps)."""
     with CHAIN_LOCK:
         if CHAIN.get("active"):
-            raise ValueError("the needed steps are being run already")
+            raise ValueError("the needed steps are already running")
         if target and target not in W.ORDER:
             raise ValueError(f"not a step of the chain: {target}")
     p = load_project()
@@ -5616,7 +5628,7 @@ def chain_start(target=None, vlm=None):
                           "vlm", info={**q, "title": "the needed steps"})  # fmt: skip
     with CHAIN_LOCK:
         if CHAIN.get("active"):
-            raise ValueError("the needed steps are being run already")
+            raise ValueError("the needed steps are already running")
         CHAIN.clear()
         CHAIN.update(
             active=True, target=target, ran=[], job=None, msg="starting", start=time.time()
@@ -5684,7 +5696,9 @@ def _chain_tick():
                 if x["state"] == "running" and (scope is None or x["step"] in scope)
             ]
             if busy:
-                CHAIN["msg"] = "waiting for " + ", ".join(STEP_NUMBERS[x["step"]] for x in busy)
+                CHAIN["msg"] = "waiting for step " + ", ".join(
+                    STEP_NUMBERS[x["step"]] for x in busy
+                )
                 return
             blk = (
                 next(
@@ -5820,7 +5834,7 @@ class Handler(BaseHTTPRequestHandler):
     # a refused input (ValueError, e.g. a malformed hit key or JSON body): 400 without the trace
     def _err(self, e):
         if isinstance(e, ValueError):
-            return self._send(400, {"error": f"ValueError: {e}"})
+            return self._send(400, {"error": str(e)})
         return self._send(
             500, {"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-2000:]}
         )
@@ -6328,7 +6342,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/groups":
                 d = run_data(cfg)
                 if d is None:
-                    return self._send(200, {"groups": [], "note": "no grouping yet (step 7)"})
+                    return self._send(200, {"groups": [], "note": "no grouping yet (steps 5–7a)"})
                 keep, excl = selection_sets(p, d)
                 cm = case_mask(d, qs.get("case"))
                 if qs.get("mode") == "cases":

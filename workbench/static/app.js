@@ -95,7 +95,7 @@ function field(s) {
   } else if (['texts', 'dirs', 'files'].includes(s.kind)) {
     inp = `<div id="${id}" title="${t}" ${s.key === 'run_log' ? 'onchange="refreshLogColumns()"' : ''}><div class="rows">${(v || []).map(x => listRow(s.key, s.kind, x)).join('')}</div><button class="b sm" type="button" onclick="addRow('${s.key}','${s.kind}')">+ add</button></div>`;
   } else if (s.kind === 'dir' || s.kind === 'file') {
-    inp = `<div class="lrow"><input type="text" id="${id}" value="${esc(v ?? '')}" title="${t}" placeholder="(empty: none)">${browseBtn(id, s.kind)}${s.key === 'detector_code' ? '<button class="b sm" type="button" onclick="openDetCheck()" title="check this detector code (also before saving): its interface, its geometry on synthetic modules and one real run of the raw-data directories (read only, on the CPU)">Check</button>' : ''}</div>`;
+    inp = `<div class="lrow"><input type="text" id="${id}" value="${esc(v ?? '')}" title="${t}" placeholder="(empty: see the tooltip)">${browseBtn(id, s.kind)}${s.key === 'detector_code' ? '<button class="b sm" type="button" onclick="openDetCheck()" title="check this detector code (also before saving): its interface, its geometry on synthetic modules and one real run of the raw-data directories (read only, on the CPU)">Check</button>' : ''}</div>`;
   } else {
     inp = `<input type="text" id="${id}" value="${esc(v ?? '')}" title="${t}" placeholder="${s.kind === 'float' ? '(empty: none)' : ''}">`;
   }
@@ -132,7 +132,7 @@ async function saveCfg() {  // then: which steps the change makes necessary
   CASES = []; HL = []; HLALL = []; HTICK.clear(); dropThumbs(); BINCACHE.clear(); await loadProject(); await loadStatus();
   const now = (STATUS?.steps || []).filter(x => ['run', 'outdated', 'update'].includes(x.state) && before[x.step] !== x.state && !(x.state === 'run' && x.step === 'recommend'));
   let gn = '';  // the grouping in use follows the pattern-embedding weight of step 7
-  if (P.config.grouping !== g0) gn = ` · grouping in use: ${esc(P.config.grouping)} (${(OPTS.groupings || []).some(g => (g.value ?? g) === P.config.grouping) ? 'its results are used' : 'step 7a to run'})`;
+  if (P.config.grouping !== g0) gn = ` · grouping in use: ${esc(P.config.grouping)} (${(OPTS.groupings || []).some(g => (g.value ?? g) === P.config.grouping) ? 'made earlier: its results are shown' : 'not made yet: run step 7a'})`;
   $('cfgmsg').innerHTML += gn;
   if (now.length) $('cfgmsg').innerHTML = `saved ${new Date().toLocaleTimeString()}${gn} · <b>to run now:</b> ` + now.map(x => `${esc(x.number)} (${esc(x.reasons.join(', '))})`).join('; ') + ' — see Steps';
 }
@@ -184,7 +184,7 @@ function openDetCheck() {
   $('dcbg')?.remove(); document.body.insertAdjacentHTML('beforeend', `<div class="modal-bg" id="dcbg"><div class="modal scroll" style="width:min(1100px,96vw);max-height:94vh">
     <div class="row"><b>Check the detector code</b><span class="hint" title="three layers: the interface (every name the steps use, the calls they make), the geometry on synthetic modules (every valid module pixel in exactly one frame pixel, the no-data flag, CROP, crop_for_centre, crop_module_map) and one real run (read only): the shots, pulse ids, raw values, and the beam centre and the Friedel symmetry as in step 2b. Runs on the CPU. See the README, Detector codes.">ⓘ</span></div>
     <div class="row mute" style="word-break:break-all">${esc(code)}</div>
-    <div class="row">Real run: series <input id="dcseries" size="22" placeholder="(the run log's first run)"> run <input id="dcrun" size="5"> shots <input id="dcshots" size="3" value="8">
+    <div class="row">Real run: prefix <input id="dcseries" size="22" placeholder="(the run log's first run)"> run <input id="dcrun" size="5"> shots <input id="dcshots" size="3" value="8">
       <button class="b p" id="dcgo" onclick="runDetCheck(${jsq(code)})">Check again</button><span class="mute" id="dcmsg"></span></div>
     <div id="dcrep"></div><div class="row" id="dcimg" style="flex-wrap:wrap;align-items:flex-start"></div>
     <div class="row" style="justify-content:flex-end"><button class="b" onclick="$('dcbg').remove()">Close</button></div></div></div>`);
@@ -256,8 +256,8 @@ function gsHelp() {  // a guide to the Google Sheet tab
       <li><b>Show</b> a sheet to review its runs (● = not saved yet; "only rows to check" hides the rest):
         <ul style="margin:2px 0">
           <li><b>status</b>: new, corrected (the sheet changed its fluence or delay), not in the sheet, to remove, duplicate;</li>
-          <li><b>Cached</b>: the run's photon cache exists (step 3);</li>
-          <li><b>Log</b>, newest first: <code>;P=..,D=..</code> the earlier values of a corrected run (data processed with them may need cleaning), <code>;DIR_NOT_EXIST</code> no raw directory, <code>;RAW_CORRUPTED</code> raw files that could not be read (steps 1 / 3), <code>;DUPLICATE</code> a run listed twice, <code>;NOT_IN_SHEET</code> a run that left the sheet without being marked (kept, in case the sheet was trimmed by mistake).</li>
+          <li><b>Cached</b>: the run's photon cache exists (step 3a / 3b);</li>
+          <li><b>Log</b>, newest first: <code>;P=..,D=..</code> the earlier values of a corrected run (data processed with them may need cleaning), <code>;DIR_NOT_EXIST</code> no raw directory, <code>;RAW_CORRUPTED</code> raw files that could not be read (steps 1 / 3a), <code>;DUPLICATE</code> a run listed twice, <code>;NOT_IN_SHEET</code> a run that left the sheet without being marked (kept, in case the sheet was trimmed by mistake).</li>
         </ul></li>
       <li><b>Check and decide.</b> Tick <b>clear Log</b> for the entries you have verified. Untick <b>write</b> for a run to remove (a failed run, a wrong row): it is left out of the CSV and shown struck through until it is removed from the Google Sheet too, then forgotten.</li>
       <li><b>Save</b> (in the list, with the current choices) or <b>Save this sheet's CSV</b> (after reviewing) writes the CSV and adds it to the run logs.</li>
@@ -285,9 +285,9 @@ async function gsLists() {
 async function gsTracked() {
   const r = await post('/api/runlog/tracked', {}); const tr = r.tracked || [];
   const tracked = new Set(tr.map(x => x.sheet)), lu = GSL?.last_update;
-  $('gsnew').innerHTML = GSL ? (GSL.sheets.filter(x => !tracked.has(x.title)).map(x => `<option value="${esc(x.title)}">${esc(x.title)} (${x.rows} rows)</option>`).join('') || '<option value="">(every sheet is added)</option>') : '<option value="">(connect to list the sheets)</option>';
+  $('gsnew').innerHTML = GSL ? (GSL.sheets.filter(x => !tracked.has(x.title)).map(x => `<option value="${esc(x.title)}">${esc(x.title)} (${x.rows} rows)</option>`).join('') || '<option value="">(all sheets added)</option>') : '<option value="">(connect to list the sheets)</option>';
   const last = tr.map(x => x.updated).filter(Boolean).sort().pop();
-  $('gsdocinfo').textContent = `${GSL ? `${P.config.gs_document || ''}: last edited ${lu ? lu.slice(0, 19).replace('T', ' ') : '?'} (UTC) · ` : ''}latest update here: ${last || 'never'}`;
+  $('gsdocinfo').textContent = `${GSL ? `${P.config.gs_document || ''}: last edited ${lu ? lu.slice(0, 19).replace('T', ' ') : '?'} (UTC) · ` : ''}last saved here: ${last || 'never'}`;
   const PKIND = {add: 'new', remove: 'to remove', correct: 'corrected', log: 'Log', cached: 'Cached'};
   const pend = (x) => !x.pending ? '<span class="mute">not read in this session (Update)</span>' : x.pending.error ? `<span class="st-run">${esc(x.pending.error)}</span>`
     : x.pending.total ? `<span class="st-old" style="font-weight:600">save needed</span> <span class="mute">(${Object.entries(x.pending.by_kind).map(([k, n]) => `${n} ${PKIND[k] || k}`).join(', ')})</span>`
@@ -310,7 +310,7 @@ async function gsSaveSheet(sh) {  // the CSV with the current choices (from the 
   const r = await post('/api/runlog/write', {sheet: sh, write: {}, clear: []});
   if (r.error) { toast(r.error, 8000); return; }
   $('gsmsg').innerHTML = `${esc(sh)}: CSV saved, ${r.written} runs (${r.left_out} to remove from the sheet)${r.added_to_run_logs ? '; added to the run logs' : ''}` +
-    (r.changed_values ? ' · <b>corrected fluence / delay: step 1 and the steps that use the conditions (7b, delay tree) update them</b>' : '');
+    (r.changed_values ? ' · <b>corrected fluence / delay: run the needed steps (step 1, then 7b and the delay tree, which use the cases)</b>' : '');
   await loadProject(); if (GSSHEET === sh) gsShow(sh, false); else gsTracked(); loadStatus();
 }
 async function gsUntrack(sh) {
@@ -331,7 +331,7 @@ function gsFill() {
   if (!GS) return;
   const rows = gsShown(), n = (p) => GS.rows.filter(p).length;
   $('gsinfo').innerHTML = `${esc(GS.csv)}${GS.exists ? '' : ' (not saved yet)'} · ${GS.from_sheet ? `read ${esc(GS.info.read_at || '')}` : 'the CSV (Update to read the sheet)'}${GS.pending?.total ? ` · <span class="st-old">● ${GS.pending.total} unsaved change(s)</span>` : ''}` +
-    ` · ${GS.rows.length} runs: ${n(x => x.write)} written, ${n(x => x.Cached)} cached, ${n(x => x.Log !== ';')} with Log, ${n(x => x.status === 'new')} new, ${n(x => x.status === 'changed')} corrected, ${n(x => !x.write && x.status !== 'duplicate')} to remove` + (GS.info.dropped_incomplete ? `, ${GS.info.dropped_incomplete} incomplete row(s) in the sheet skipped` : '');
+    ` · ${GS.rows.length} runs: ${n(x => x.write)} to write, ${n(x => x.Cached)} cached, ${n(x => x.Log !== ';')} with Log, ${n(x => x.status === 'new')} new, ${n(x => x.status === 'changed')} corrected, ${n(x => !x.write && x.status !== 'duplicate')} to remove` + (GS.info.dropped_incomplete ? `, ${GS.info.dropped_incomplete} incomplete row(s) in the sheet skipped` : '');
   $('gstab').innerHTML = `<tr><th title="written to the CSV; untick to remove the run">write</th><th></th><th>${esc(P.config.log_col_series || 'Prefix')}</th><th>${esc(P.config.log_col_run || 'Run #')}</th><th>${esc(P.config.log_col_fluence || 'Fluence')}</th><th>${esc(P.config.log_col_delay || 'Delay')}</th><th>Cached</th><th>Log</th><th title="clear the Log when saved (verified)">clear Log</th></tr>` +
     rows.map(x => { const st = GS_ST[x.status] || [x.status, '']; const gone = !x.write;
       return `<tr style="${gone ? 'color:#98a2b3;text-decoration:line-through' : ''}"><td style="text-decoration:none"><input type="checkbox" ${x.write ? 'checked' : ''} onchange="gsSet(${jsq(x.key)}, 'write', this.checked)"></td>
@@ -355,7 +355,7 @@ async function gsWrite() {
   const r = await post('/api/runlog/write', {sheet: GSSHEET, write, clear});
   if (r.error) { toast(r.error, 8000); return; }
   $('gsmsg').innerHTML = `${esc(GSSHEET)}: ${r.written} runs written (${r.cleared} Log(s) cleared, ${r.with_log} with Log), ${r.left_out} to remove from the sheet${r.added_to_run_logs ? '; added to the run logs' : ''}` +
-    (r.changed_values ? ' · <b>corrected fluence / delay: step 1 and the steps that use the conditions (7b, delay tree) update them</b>' : '');
+    (r.changed_values ? ' · <b>corrected fluence / delay: run the needed steps (step 1, then 7b and the delay tree, which use the cases)</b>' : '');
   toast(`${GSSHEET}: CSV saved`, 5000); await loadProject(); gsShow(GSSHEET, false); loadStatus();
 }
 
@@ -374,7 +374,7 @@ async function loadStatus() {
   const rows = [...r.steps.slice(0, i3), {step: 's3b_cache_runs', number: '3b', title: 'Cache chosen runs', state: 'manual', reasons: [], notes: []}, ...r.steps.slice(i3)];
   $('steps').innerHTML = '<tr><th>#</th><th>step</th><th>state</th><th></th></tr>' + rows.map(x => {
     const [txt, cls] = STATE_TXT[x.state] || ['', 'st-opt'];
-    const why = [...x.reasons, ...(x.blocked_by ? ['needs: ' + x.blocked_by] : [])].map(esc).join('; ');
+    const why = [...x.reasons, ...(x.blocked_by ? [x.blocked_by] : [])].map(esc).join('; ');
     const after = x.after?.length && !['running', 'skip'].includes(x.state) ? `<span class="st-after" title="an earlier step has to run first; this one may then have to run too">after ${x.after.map(esc).join(', ')}</span>` : '';
     return `<tr><td style="width:30px;color:var(--mute)"><b>${esc(x.number)}</b></td><td><b>${esc(x.title)}</b><div class="mute" style="font-size:11px">${esc(help[x.step] || '')}</div></td>
       <td style="min-width:170px">${txt ? `<span class="st ${cls}">${txt}</span>` : ''}${after}${why ? `<div class="st-why">${why}</div>` : ''}${x.notes?.length ? `<div class="mute" style="font-size:11px">${x.notes.map(esc).join('; ')}</div>` : ''}</td>
@@ -401,7 +401,8 @@ function stepButtons(x) {
 }
 async function runStep(s, extra) {
   extra = extra || {};
-  if (extra.again && !confirm(`Step ${STATUS?.steps.find(x => x.step === s)?.number || ''} is up to date. Run it again anyway?\n(The later steps may then have to run again too.)`)) return;
+  const st_ = STATUS?.steps.find(x => x.step === s);  // optional (+ steps before their first run) or up to date
+  if (extra.again && !confirm(st_?.state === 'optional' ? `Step ${st_?.number || ''} is optional. Run it now?` : `Step ${st_?.number || ''} is up to date. Run it again anyway?\n(The later steps may then have to run again too.)`)) return;
   const r = await post('/api/run', {step: s, ...extra});
   if (r.kind === 'vlm') { const c = await vlmAsk(r.info); if (c) runStep(s, {...extra, vlm: c, again: false}); return; }
   if (r.kind === 'outdated' || r.kind === 'missing') { stepChoice(s, r, extra); return; }
@@ -427,7 +428,7 @@ async function chainStart(target, vlm) {
 function runNeeded() {
   const pl = STATUS?.plan || []; if (!pl.length) { toast('all steps are up to date'); return; }
   if (!confirm('Run these steps in order?\n' + pl.map(p => `${p.number} ${p.title}${p.mode === 'add' ? ' (new data only)' : ''}`).join('\n') +
-    (STATUS.likely.length ? `\nand then, if they have to, ${STATUS.likely.map(p => p.number).join(', ')}` : '') + '\n\nEach step starts after the one before has finished; a failed step stops the run.')) return;
+    (STATUS.likely.length ? `\nthen, if needed, ${STATUS.likely.map(p => p.number).join(', ')}` : '') + '\n\nEach step starts after the one before has finished; a failed step stops the run.')) return;
   chainStart(null);
 }
 // the VLM is never unloaded without asking: a step that may use its GPU asks first (run alongside, the
@@ -468,7 +469,7 @@ async function loadFiles() {
     const rows = c.items.map(x => { const [tag, tip] = KIND[x.kind] || ['', ''];
       return `<tr class="flrow" data-t="${esc((x.label + ' ' + x.note).toLowerCase())}"><td>${x.kind === 'input' ? '🔒' : `<input type="checkbox" class="flsel" value="${esc(x.id)}" data-size="${x.size}" data-kind="${x.kind}" data-label="${esc(x.label)}" ${keep.has(x.id) ? 'checked' : ''} onchange="flCount()">`}</td>
         <td title="${esc(x.paths.join('\n'))}">${esc(x.label)}${tag && x.kind !== 'input' ? ` <span class="st st-old" title="${esc(tip)}">${tag}</span>` : ''}</td><td style="text-align:right">${fmtB(x.size)}</td><td class="mute">${x.files}</td>
-        <td class="mute">${x.mtime ? new Date(x.mtime * 1000).toLocaleString() : ''}</td><td class="mute" title="${esc(tip)}">${x.step ? 'step ' + esc(x.step) : esc(tip)}</td><td class="mute" style="font-size:11px">${esc(x.note)}</td></tr>`; }).join('');
+        <td class="mute">${x.mtime ? new Date(x.mtime * 1000).toLocaleString() : ''}</td><td class="mute" title="${esc(tip)}">${x.step ? (/^[0-9+]/.test(x.step) ? 'step ' : '') + esc(x.step) : esc(tip)}</td><td class="mute" style="font-size:11px">${esc(x.note)}</td></tr>`; }).join('');
     return `<details class="cfg-sec" ${big ? '' : 'open'}><summary>${esc(c.category)} <span class="mute">· ${c.items.length} item(s), ${fmtB(tot)}${c.note ? ' · ' + esc(c.note) : ''}</span></summary>
       ${big ? `<div class="row" style="padding:4px 8px"><input placeholder="filter …" size="18" oninput="flFilter(this, ${ci})"><button class="b sm" onclick="flTick(${ci}, true)">tick all shown</button><button class="b sm" onclick="flTick(${ci}, false)">untick all</button></div>` : ''}
       <table id="flcat${ci}"><tr><th></th><th>item</th><th style="text-align:right">size</th><th>files</th><th>modified</th><th>made by</th><th></th></tr>${rows}</table></details>`;
@@ -495,7 +496,7 @@ async function loadJobs() {
   const sig = js.map(j => j.id + j.running).join(); if (sig !== JOBSIG) { JOBSIG = sig; loadStatus(); }  // a job started or ended
   $('jobs').innerHTML = js.length ? '<tr><th>job</th><th>progress</th><th>status</th><th>time</th><th></th></tr>' + js.slice(0, 15).map(j => {
     const pr = j.progress == null ? null : Math.round(100 * j.progress);
-    const st = j.waiting ? '<span class="mute" title="the long one-GPU steps run one per GPU, in the order started">waiting for a GPU</span>' : j.running ? 'running' + (j.gpu != null ? ` <span class="mute">(GPU ${j.gpu})</span>` : '') : (j.stopped ? 'stopped' : (j.returncode === 0 ? '<span class="ok">done</span>' : `<span class="excl">failed (${j.returncode})</span>`));
+    const st = j.waiting ? '<span class="mute" title="the long one-GPU steps run one per GPU, in the order started">waiting for a GPU</span>' : j.running ? 'running' + (j.gpu != null ? ` <span class="mute">(GPU ${j.gpu})</span>` : '') : (j.stopped ? 'stopped' : (j.returncode === 0 ? '<span class="ok">done</span>' : `<span class="excl">failed (exit code ${j.returncode})</span>`));
     return `<tr title="${esc(j.cmd)}"><td>${esc(j.title || j.step)}<div class="mute" style="font-size:10px;max-width:260px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(j.last)}</div></td>
       <td style="width:150px"><div class="bar ${j.running ? '' : 'g'}"><i style="width:${pr ?? (j.running ? 3 : 0)}%"></i></div><span class="mute">${pr == null ? '' : pr + ' %'}${j.running && j.eta != null ? ' · ETA ' + fmtDur(j.eta) : ''}</span></td>
       <td>${st}</td><td>${fmtDur(j.seconds)}</td><td><button class="b sm" onclick="showLog('${j.id}')">log</button>
@@ -517,7 +518,7 @@ async function loadRes() {
     <td class="mute" title="${esc(g.precision)}">${g.bf16 ? 'BF16' : 'no BF16'}</td><td style="width:120px">${bar(g.util / 100)}<span class="mute">${g.util} %</span></td><td style="width:140px">${bar(g.mem_used / g.mem_total)}<span class="mute">${(g.mem_used / 1024).toFixed(1)} / ${(g.mem_total / 1024).toFixed(0)} GB</span></td><td class="mute">${g.temp} °C</td></tr>`).join('') +
     `<tr><td>CPU</td><td class="mute">${r.cpus} threads</td><td>${bar(r.load[0] / r.cpus)}<span class="mute">load ${r.load[0].toFixed(1)}</span></td><td></td><td></td></tr>
      <tr><td>RAM</td><td></td><td colspan="2">${bar(r.ram_used / r.ram_total)}<span class="mute">${r.ram_used.toFixed(0)} / ${r.ram_total.toFixed(0)} GB</span></td><td></td></tr>
-     <tr><td>disk</td><td class="mute">data dir</td><td colspan="2">${r.disk_total ? bar(1 - r.disk_free / r.disk_total) + `<span class="mute">${r.disk_free.toFixed(1)} TB free of ${r.disk_total.toFixed(1)}</span>` : ''}</td><td></td></tr></table>`;
+     <tr><td>disk</td><td class="mute">data directory</td><td colspan="2">${r.disk_total ? bar(1 - r.disk_free / r.disk_total) + `<span class="mute">${r.disk_free.toFixed(1)} TB free of ${r.disk_total.toFixed(1)} TB</span>` : ''}</td><td></td></tr></table>`;
   $('resmini').innerHTML = r.gpus.map(g => `GPU${g.index} ${g.util}% ${(g.mem_used / 1024).toFixed(0)}G`).join(' · ') + ` · load ${r.load[0].toFixed(0)}`;
 }
 
@@ -552,10 +553,43 @@ function vlmUI(st) {
   else if (note) note.remove();
 }
 async function vlmPoll() { try { vlmUI(await get('/api/vlm/status')); } catch (e) { /* the next poll */ } }
+// an action the assistant proposes, in words (the exact form in the tooltip); an unknown or malformed one: the raw form
+function actionText(a) {
+  try {
+    const hit = (k) => String(k).replaceAll('|', ' · '), arr = (x) => (Array.isArray(x) ? x : []);
+    const n = (hs) => `${arr(hs).length} hit${arr(hs).length === 1 ? '' : 's'}`, eg = (hs) => ` (${hit(arr(hs)[0])}${arr(hs).length > 1 ? ', …' : ''})`;
+    const step = (id) => { const x = (STEPS || []).find(y => y.step === id); return x ? `step ${x.number} · ${x.title}` : null; };
+    const groups = (g) => { g = arr(g); return g.length ? `group${g.length === 1 ? '' : 's'} ${g.join(', ')}` : null; };
+    switch (a?.type) {
+      case 'set_config': {
+        const sc = SCHEMA.find(x => x.key === a.key); if (!sc) break;
+        const o = optList(sc.options).find(x => String(x.value ?? '') === String(a.value ?? ''));
+        const v = o ? o.text : Array.isArray(a.value) ? a.value.join(', ') || '(none)' : a.value == null || a.value === '' ? '(empty)' : String(a.value);
+        return `set ${sc.label} = ${v}`;
+      }
+      case 'run_step': {
+        const st = step(a.step); if (!st) break;
+        const [f, d] = String(a.case || '').split(',');
+        return `run ${st}` + (a.case ? ` for fluence ${withU(f, FU())}, delay ${withU(d, DU())}` : '') + (a.runs ? ` for ${String(a.runs).split(',').map(r => r.trim().replace(/:([^:]*)$/, ' run $1')).join(', ')}` : '');
+      }
+      case 'run_needed': { if (!a.up_to) return 'run the needed steps'; const st = step(a.up_to); if (st) return `run the needed steps up to ${st}`; break; }
+      case 'stop_job': if (a.id != null) return `stop job ${a.id}`; break;
+      case 'keep_groups': { const g = groups(a.groups); if (g) return `keep ${g}`; break; }
+      case 'exclude_groups': { const g = groups(a.groups); if (g) return `exclude ${g}`; break; }
+      case 'reset_selection': return 'back to the default exclusion of groups';
+      case 'label_hits': { const L = {'1': 'Single', '0': 'Multiple', '-1': 'Non-hit'}[String(a.label)]; if (L && arr(a.hits).length) return `label ${n(a.hits)} ${L}${eg(a.hits)}`; break; }
+      case 'show_group': if (a.group != null) return `open group ${a.group} in Hits`; break;
+      case 'refine_hits': if (arr(a.hits).length) return `send ${n(a.hits)} to Refine${eg(a.hits)}`; break;
+      case 'view_run': { const rs = arr(a.runs); if (rs.length) return `open ${rs.length} run${rs.length === 1 ? '' : 's'} in the Run viewer (${rs.slice(0, 2).map(r => `${r.series} run ${r.run}`).join(', ')}${rs.length > 2 ? ', …' : ''})`; break; }
+    }
+  } catch (err) { /* the raw form below */ }
+  return JSON.stringify(a);
+}
 function chatEntry(e) {  // one entry of the conversation as a bubble (its Apply buttons until applied)
   const d = e.data || {}, ap = d.applied || {};
-  const applyBtn = (k, label) => ap[String(k)] ? `<span class="act">${esc(label)} · applied</span>`
-    : `<span class="act">${esc(label)} <button class="b sm" onclick="applyEntry(${e.id}, ${k === null ? 'null' : k})">Apply</button></span>`;
+  const applyBtn = (k, label, tip) => { const t = tip ? ` title="${esc(tip)}"` : '';
+    return ap[String(k)] ? `<span class="act"${t}>${esc(label)} · applied</span>`
+      : `<span class="act"${t}>${esc(label)} <button class="b sm" onclick="applyEntry(${e.id}, ${k === null ? 'null' : k})">Apply</button></span>`; };
   if (e.role === 'user') return bubble('u', txtHtml(e.text));
   if (e.role === 'system') return bubble('s', esc(e.text));
   if (e.kind === 'comment') return bubble('a', fmtComment(e.text) + applyBtn(null, 'save to the Delay tree'));
@@ -563,7 +597,7 @@ function chatEntry(e) {  // one entry of the conversation as a bubble (its Apply
     const pc = d.mode && d.mode !== 'groups', rows = d.names || [];
     return bubble('a', `<div class="dtable"><table class="mdt"><tr>${pc ? '<th>case</th>' : ''}<th>group</th><th>hits</th><th>name</th><th>category</th><th>description</th></tr>${rows.map(x => `<tr>${pc ? `<td>${esc(x.case)}</td>` : ''}<td>${x.group}</td><td>${x.n}</td><td>${esc(x.name || '–')}</td><td>${esc(x.category || '–')}</td><td>${esc(x.description || x.raw || '')}</td></tr>`).join('')}</table></div>` + applyBtn(null, 'use these names'));
   }
-  const acts = (d.actions || []).map((a, k) => applyBtn(k, JSON.stringify(a))).join('');
+  const acts = (d.actions || []).map((a, k) => applyBtn(k, actionText(a), 'the action exactly: ' + JSON.stringify(a))).join('');
   const th = d.thinking ? `<details class="mute" style="margin-top:4px"><summary>reasoning (${d.thinking_tokens} tokens, ${d.thinking_seconds} s${d.budget_reached ? ', budget reached' : ''})</summary><div style="white-space:pre-wrap">${esc(d.think || '')}</div></details>` : '';
   return bubble('a', fmtComment(e.text) + (acts ? `<div>${acts}</div>` : '') + th);
 }
@@ -624,7 +658,7 @@ function subjChanged() {
   const s_ = $('asubj').value === '' ? null : SUBJ[+$('asubj').value]?.subject, b = $('ataskb');
   b.style.display = s_?.kind === 'tree' ? '' : 'none';
   b.textContent = 'Write comment';
-  b.title = VLMST.available === false ? (VLMST.reason || 'VLM not configured') : `${VLM_NAME} writes the comment on this delay-tree panel from its image and numbers, with what you wrote in this conversation (e.g. the photon energy, the distance, the pixel size and the binning for sizes in nm); your message, if any, is added. Saved to the Delay tree on Apply.`;
+  b.title = VLMST.available === false ? (VLMST.reason || 'VLM not configured') : `${VLM_NAME} writes the comment on this delay-tree panel from its image and numbers, with what you wrote in this conversation (e.g. the photon energy, the sample–detector distance, the pixel size and the binning for sizes in nm); your message, if any, is added. Saved to the Delay tree on Apply.`;
 }
 async function assistTask() {  // the comment on the delay-tree panel shown (saved on Apply)
   const s_ = curSubject(); if (!s_ || s_.kind !== 'tree' || $('ataskb').disabled) return;
@@ -633,7 +667,7 @@ async function assistTask() {  // the comment on the delay-tree panel shown (sav
 }
 async function nameCases() {  // the cases with per-case groups (step 7b) for "Name groups"
   const cs = await get('/api/cases').catch(() => []);
-  $('anamecase').innerHTML = (cs || []).map(c => `<option value="${esc(c.case)}">${esc(withU(c.fluence, FU()))} · ${esc(dlab(c.delay))}</option>`).join('');
+  $('anamecase').innerHTML = (cs || []).map(c => `<option value="${esc(c.case)}">fluence ${esc(withU(c.fluence, FU()))}, delay ${esc(dlab(c.delay))}</option>`).join('');
 }
 async function nameGroups() {  // the names of the groups, or of the per-case groups of one case or of every case
   if ($('anameb').disabled) return;
@@ -661,15 +695,15 @@ async function applyEntry(id, k) {  // an action of the conversation's entry id 
 // ---------------- Groups
 let CASES = [];
 async function loadCases() { const r = await get('/api/cases'); CASES = Array.isArray(r) ? r : []; return CASES; }
-function caseOptions(withAll) { return (withAll ? '<option value="">all cases</option>' : '') + CASES.map(c => `<option value="${c.case}">fluence ${withU(c.fluence, FU())}, delay ${withU(c.delay, DU())} (${c.hits})</option>`).join(''); }
+function caseOptions(withAll) { return (withAll ? '<option value="">all cases</option>' : '') + CASES.map(c => `<option value="${c.case}">fluence ${withU(c.fluence, FU())}, delay ${withU(c.delay, DU())} (${c.hits} hits)</option>`).join(''); }
 async function initGroups() { if (!CASES.length) await loadCases(); const v = $('gcase').value; $('gcase').innerHTML = caseOptions(true); $('gcase').value = v; loadGroups(); }
-const gname = (g) => g.group === -1 ? 'empty reconstruction' : g.group === -2 ? 'no excess photons (non-hit)' : `${esc(g.name || '-')} (${esc(g.category || '-')})`;
+const gname = (g) => g.group === -1 ? 'empty reconstruction' : g.group === -2 ? 'no excess photons' : `${esc(g.name || '-')} (${esc(g.category || '-')})`;
 async function loadGroups() {
   const cs = $('gcase').value, mode = $('gmode').value;
   const r = await get(`/api/groups?case=${encodeURIComponent(cs)}&mode=${mode}`);
-  $('ginfo').textContent = r.groups.length ? `${r.hits} hits${cs ? ' (' + r.hits_case + ' in this case)' : ''}, k = ${r.k} (range ${Array.isArray(r.k_range) ? r.k_range.join('–') : r.k_range})` : (r.note || '');
+  $('ginfo').textContent = r.groups.length ? `${r.hits} hits${cs ? ' (' + r.hits_case + ' in this case)' : ''}, ${r.k} groups (k tried: ${Array.isArray(r.k_range) ? r.k_range.join('–') : r.k_range})` : (r.note || '');
   const full = mode === 'full';
-  $('gtab').innerHTML = `<tr><th>${full ? 'keep' : ''}</th><th>group</th><th>hits${cs ? ' (case)' : ''}</th><th>${RFq}</th><th>${Dq}</th><th>photons</th><th>name (VLM)</th><th>100 hits (${$('gorder').value === 'rq' ? 'lowest fitted ' + RFq + ' first' : 'most typical first'}; scroll; click one to open it)</th></tr>` +
+  $('gtab').innerHTML = `<tr><th>${full ? 'keep' : ''}</th><th>group</th><th>hits${cs ? ' (case)' : ''}</th><th>median ${RFq}</th><th>median ${Dq}</th><th>median photons</th><th>name (VLM)</th><th>100 hits (${$('gorder').value === 'rq' ? 'lowest fitted ' + RFq + ' first' : 'most typical first'}; scroll; click one to open it)</th></tr>` +
     r.groups.sort((a, b) => (a.group < 0) - (b.group < 0) || a.rq_fit_median - b.rq_fit_median).map(g => `<tr class="${g.kept ? '' : 'excl'}">
       <td>${full ? `<input type="checkbox" ${g.kept ? 'checked' : ''} onchange="act({type:this.checked?'keep_groups':'exclude_groups',groups:[${g.group}]}).then(loadGroups)">` : ''}</td>
       <td><a href="#" onclick="openGroup(${g.group}, ${jsq(cs)}, ${jsq(mode)});return false" title="open the group in Hits">${g.group}</a>${g.default_exclude ? ' *' : ''}</td><td>${g.n}${cs && full ? ` (${g.n_case})` : ''}</td><td>${g.rq_fit_median?.toFixed(3) ?? ''}</td><td>${g.dq_fit_median?.toFixed(2) ?? ''}</td>
@@ -685,7 +719,7 @@ async function loadGroups() {
 }
 async function openGroup(g, cs, mode) {
   showTab('hits'); await initHits(); $('hcase').value = cs || ''; await fillHitGroups(); setHitFilter();
-  if (mode === 'cases') $('hgroup').insertAdjacentHTML('beforeend', `<option value="${g}" data-mode="cases">per-case group ${g} (${esc(cs)})</option>`);
+  if (mode === 'cases') $('hgroup').insertAdjacentHTML('beforeend', `<option value="${g}" data-mode="cases">per-case group ${g} (${esc((([f, d]) => `fluence ${withU(f, FU())}, delay ${withU(d, DU())}`)(String(cs).split(',')))})</option>`);
   if (mode === 'cases') $('hgroup').lastElementChild.selected = true; else $('hgroup').value = g;
   loadHitList(null, mode || 'full');
 }
@@ -712,9 +746,11 @@ async function initHits() {
   if (!HL.length) loadHitList(); else showHit();  // e.g. a new final image chosen in Refine
 }
 const hitSetOptions = (groups) =>  // the hit sets and the groups (Hits; Refine's "Add hits")
-  '<option value="kept">all kept groups</option><option value="all">all hits</option><option value="labelled">labelled hits (yours + reference)</option>' +
-  '<option value="singles">labelled singles (yours + reference)</option><option value="multiples">labelled multiples (yours + reference)</option><option value="labelled_user">labelled hits (yours only)</option>' +
-  (groups || []).sort((a, b) => a.rq_fit_median - b.rq_fit_median).map(g => `<option value="${g.group}">${g.group}: ${g.group < 0 ? gname(g) : esc(g.name || '')} (${g.n})${g.kept ? '' : ' [excl]'}</option>`).join('');
+  '<option value="kept">all kept groups</option><option value="all">all hits</option>' +
+  '<option value="labelled">labelled hits (yours + reference)</option><option value="labelled_user">labelled hits (yours only)</option>' +
+  '<option value="singles">labelled singles (yours + reference)</option><option value="multiples">labelled multiples (yours + reference)</option>' +
+  (groups || []).sort((a, b) => a.rq_fit_median - b.rq_fit_median).map(g => { const nm = g.group < 0 ? gname(g) : esc(g.name || '');
+    return `<option value="${g.group}">group ${g.group}${nm ? ': ' + nm : ''} (${g.n} hits${g.kept ? '' : ', excluded'})</option>`; }).join('');
 async function fillHitGroups() {
   const r = await get('/api/groups'); const cur = $('hgroup').value;
   $('hgroup').innerHTML = hitSetOptions(r.groups);
@@ -730,7 +766,7 @@ const ltext = (l) => l === 1 ? 'single' : l === 0 ? 'multiple' : l === -1 ? 'non
 let HLSEQ = 0, HSTAT = null;
 function hitStat() {
   const r = HSTAT; if (!r) return;
-  $('hstat').textContent = `${HL.length < HLALL.length ? `${HL.length} of ${HLALL.length}` : HL.length} hits · ${r.n_labels} labelled by you, ${r.n_ref} hits with reference labels (dashed)` + (r.has_p ? '' : ' · no recommendations yet (label some hits of both kinds, then "Update recommendations")');
+  $('hstat').textContent = `${HL.length < HLALL.length ? `${HL.length} of ${HLALL.length}` : HL.length} hits · ${r.n_labels} labelled by you in all, ${r.n_ref} hits with reference labels (dashed)` + (r.has_p ? '' : ' · no recommendations yet (label some singles and some multiples, then "Update recommendations")');
 }
 async function loadHitList(selectKey, mode) {  // only the latest request fills the list (an earlier, slower one is dropped)
   const seq = ++HLSEQ;
@@ -743,7 +779,14 @@ async function loadHitList(selectKey, mode) {  // only the latest request fills 
   applyHitFilter(selectKey, true);
 }
 // ---- the filters (Hits; Refine's queue): each list offers what the hits before it leave, in ascending order
-const NAT = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'}).compare;  // "Au_2" before "Au_10"
+// names in ascending order, numbers as numbers: the server's rule (app.natural_key), so every list agrees with Hits'
+// order "name": "Au" < "Au1" < "Au2" < "Au10" < "Au_1" (text in lower case by code point, a name before its longer versions)
+const natParts = (s) => String(s).split(/([0-9]+)/).map((t, i) => i % 2 ? Number(t) : t.toLowerCase());
+function NAT(a, b) {
+  const x = natParts(a), y = natParts(b);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return i % 2 ? x[i] - y[i] : x[i] < y[i] ? -1 : 1;
+  return x.length - y.length;
+}
 const keyPart = (j) => (k) => String(k).split('|')[j];
 function cascade(items, levels) {  // the items the lists' choices leave; a choice no longer offered falls back to all
   let sub = items;
@@ -759,7 +802,7 @@ function cascade(items, levels) {  // the items the lists' choices leave; a choi
   }
   return sub;
 }
-const HLEVELS = [{id: 'hfpre', all: 'all', tip: 'every prefix (series)', get: (h) => keyPart(0)(h.key)},
+const HLEVELS = [{id: 'hfpre', all: 'all', tip: 'every prefix', get: (h) => keyPart(0)(h.key)},
   {id: 'hfrun', all: 'all', tip: 'every run', get: (h) => keyPart(1)(h.key)}, {id: 'hfshot', all: 'all', tip: 'every shot', get: (h) => keyPart(2)(h.key)}];
 let HLALL = [];  // the hits of the group and case; HL: those the filter leaves (the strip)
 function setHitFilter(pre = '', run = '', shot = '') { $('hfpre').value = pre; $('hfrun').value = run; $('hfshot').value = shot; }
@@ -910,7 +953,7 @@ function hitKeys(e) {
 }
 async function queueRefine(keys) {
   keys = keys.filter(Boolean); if (!keys.length) return;
-  const r = await post('/api/refine/queue', {keys}); toast(`queued for refinement (${r.refine.length} in the queue)`); }
+  const r = await post('/api/refine/queue', {keys}); if (r.error) { toast(r.error, 6000); return; } toast(`sent to Refine (${r.refine.length} in the queue)`); }
 
 // ---------------- Refine
 let rfft = null, FFTT = null, RVIEW = 'object';
@@ -946,8 +989,8 @@ const QLEVELS = [
   {id: 'qfcase', all: 'all cases', tip: 'every case (fluence, delay)', get: qcase,
    text: (v) => { if (v === 'none') return 'no case'; const [f, d] = v.split(','); return `fluence ${withU(f, FU())}, delay ${withU(d, DU())}`; },
    cmp: (a, b) => { const x = a.split(',').map(Number), y = b.split(',').map(Number); return (a === 'none') - (b === 'none') || x[0] - y[0] || x[1] - y[1]; }},
-  {id: 'qfpre', all: 'prefix', tip: 'every prefix (series)', get: keyPart(0)}, {id: 'qfrun', all: 'run', tip: 'every run', get: keyPart(1)},
-  {id: 'qfshot', all: 'shot', tip: 'every shot', get: keyPart(2)}];
+  {id: 'qfpre', all: 'all prefixes', tip: 'every prefix', get: keyPart(0)}, {id: 'qfrun', all: 'all runs', tip: 'every run', get: keyPart(1)},
+  {id: 'qfshot', all: 'all shots', tip: 'every shot', get: keyPart(2)}];
 async function fillRefineQueue() {
   const qq = await get('/api/refine/queue'), q = qq.refine;
   QINFO = qq.info || {}; QKEYS = q;
@@ -956,7 +999,7 @@ async function fillRefineQueue() {
   $('rqueue').innerHTML = q.length ?
     q.map(k => { const inf = QINFO[k] || {}; return `<div class="qitem ${k === RK ? 'sel' : ''}${was.has(k) ? ' ticked' : ''}" data-k="${esc(k)}" title="${esc(qcase(k) === 'none' ? 'no case' : `fluence ${withU(inf.fluence, FU())}, delay ${withU(inf.delay, DU())}`)}"><input type="checkbox" class="qsel" value="${esc(k)}" data-trials="${inf.trials || 0}" ${was.has(k) ? 'checked' : ''} onclick="event.stopPropagation();this.parentNode.classList.toggle('ticked', this.checked);qCount()"> <span onclick="openRefine(${jsq(k)})">${esc(k.replaceAll('|', ' · '))}
       <span class="mute">· ${inf.trials || 0} trial${inf.trials === 1 ? '' : 's'}${inf.final != null ? ` · final #${inf.final}` : ''}</span></span></div>`; }).join('')
-    : '<span class="mute">empty: send hits from the Hits tab (button, key R, or tick them and "Send the ticked to Refine"), or "+ Add hits…"</span>';
+    : '<span class="mute">empty: send hits from Hits ("Send to Refine", key R, or tick them and "Send the ticked to Refine"), or use "+ Add hits…"</span>';
   applyQueueFilter();
   $('rqueue').scrollTop = top;
   if (!$('xdir').value) $('xdir').value = (P?.config?.data_dir || '') + '/exports';
@@ -996,7 +1039,7 @@ async function unqueueChecked() {
   const keys = [...document.querySelectorAll('.qsel:checked')].map(x => x.value);
   if (!keys.length) { toast('tick the hits to remove first'); return; }
   const hid = [...document.querySelectorAll('.qsel:checked')].filter(x => !qShown(x)).length;
-  if (!confirm(`Remove ${keys.length} hit(s) from the queue${hid ? ` (${hid} of them not shown by the filter)` : ''}? Their refinement trials stay (adding them again shows them).`)) return;
+  if (!confirm(`Remove ${keys.length} hit(s) from the queue${hid ? ` (${hid} of them not shown by the filter)` : ''}? Their trials, final images, supports and masks stay (adding a hit again shows them).`)) return;
   await post('/api/refine/queue', {keys, remove: true});
   if (keys.includes(RK)) RK = null;
   toast(`${keys.length} hit(s) removed from the queue (trials kept)`); initRefine();
@@ -1012,7 +1055,7 @@ async function openImporter() {
     <div class="imgrid">
       <span>hits</span><select id="imgroup" onchange="importerCount()">${hitSetOptions(r.groups)}</select>
       <span>case</span><select id="imcase" onchange="importerCount()">${caseOptions(true)}</select>
-      <span>refinement trials</span><select id="imtrials" onchange="importerCount()"><option value="any">with or without trials</option><option value="with">with at least one trial</option><option value="without">without trials</option></select></div>
+      <span>refinement trials</span><select id="imtrials" onchange="importerCount()"><option value="any">all</option><option value="with" title="at least one refinement trial">with trials</option><option value="without">without trials</option></select></div>
     <div class="row" style="margin-top:8px"><span class="mute">quick:</span>
       <button class="b sm" onclick="importerPreset('singles', 'any')" title="every labelled single (yours + reference), e.g. to save them">labelled singles</button>
       <button class="b sm" onclick="importerPreset('all', 'with')" title="every hit with at least one refinement trial, e.g. to look at the results">every hit with trials</button></div>
@@ -1065,8 +1108,9 @@ async function loadShot(k, b, show) {
   rsup.setData(b64ToF32(s.view), 64, 64, {keepView: false});
   rsup.setOverlay('support', b64ToU8(s.support), {color: [0, 200, 255], alpha: 0.25});
   DRAFT = {mask: b64ToU8(s.user_mask), support: b64ToU8(s.support)}; RINPUT = null;
-  $('rbin').innerHTML = [1, 2, 3, 4].map(x => `<option value="${x}" ${x === RBIN ? 'selected' : ''}>${x} × ${x}${x === s.binning_processing ? ' (the processing)' : ''}</option>`).join('');
-  $('rbininfo').textContent = RBIN === s.binning_processing ? '' : `binning ${RBIN}: template from step 5's pool of ${s.info?.pool ?? '?'} shots (${(s.info?.shots_from || []).join(', ')}); its own working support and mask`;
+  $('rbin').innerHTML = [1, 2, 3, 4].map(x => `<option value="${x}" ${x === RBIN ? 'selected' : ''}>${x} × ${x}${x === s.binning_processing ? ' (processing)' : ''}</option>`).join('');
+  $('rbininfo').textContent = RBIN === s.binning_processing ? '' : s.info?.no_template ? `binning ${RBIN}: no background template (step 5 found no background for this run: nothing subtracted, as in step 6); its own working support and mask`
+    : `binning ${RBIN}: template from step 5's background pool of ${s.info?.pool ?? '?'} shots (${(s.info?.shots_from || []).join(', ')}); its own working support and mask`;
   maskInfo(); TRIALS = s.trials; RFINAL = s.final;
   if (show === 'final') show = RFINAL ?? 'model';  // a final image at another binning: opens there
   if (show == null) {  // a binning opens on its own model result: the processing's k2rNN output, else its "k2rNN" trial
@@ -1078,7 +1122,7 @@ async function loadShot(k, b, show) {
 async function setBinning(b) {
   if (!RK || b === RBIN) return;
   if (RS.binnings.includes(b)) { await loadShot(RK, b); return; }
-  if (!confirm(`Make this hit at binning ${b} × ${b}?\nThe run's template at this binning comes from step 5's white-background pool (read from the photon cache if it holds this binning, else from the raw files: ~10–60 s), then k2rNN reconstructs the hit; the result is added as a trial.`)) { $('rbin').value = RBIN; return; }
+  if (!confirm(`Make this hit at binning ${b} × ${b}?\nThe run's template at this binning comes from step 5's background pool (read from the photon cache if it holds this binning, else from the raw files: ~10–60 s), then k2rNN reconstructs the hit; the result is added as a trial.`)) { $('rbin').value = RBIN; return; }
   const key = RK;
   const r = await post('/api/refine/binning', {key, binning: b});
   if (r.error) { toast(r.error, 8000); $('rbin').value = RBIN; return; }
@@ -1086,7 +1130,7 @@ async function setBinning(b) {
   if (RK !== key) { toast(`${key.replaceAll('|', ' · ')}: binning ${b} ${t.status === 'done' ? 'made (a new trial)' : 'failed'}`, 6000); fillRefineQueue(); return; }
   if (t.status !== 'done') { $('rstat').textContent = 'failed'; toast(t.error || 'failed', 10000); $('rbin').value = RBIN; return; }
   const inf = t.result.info;
-  $('rstat').textContent = `binning ${b} made in ${t.seconds.toFixed(0)} s` + (inf.source === 'derived' ? ` (pool derived again: ${inf.pool_stored} shots in step 5; template check ${inf.template_rel_diff?.toExponential(1)})` : '');
+  $('rstat').textContent = `binning ${b} made in ${t.seconds.toFixed(0)} s` + (inf.source === 'derived' ? ` (step 5's pool of ${inf.pool_stored} shots derived again; largest relative difference from step 5's template ${inf.template_rel_diff?.toExponential(1)})` : '');
   await loadShot(key, b, t.result.trial.n); fillRefineQueue();
 }
 function maskInfo() {
@@ -1140,13 +1184,13 @@ const SCHED = new Set(['beta', 'sigma', 't', 's']);
 const RAAR_LIKE = ['HIO', 'RAAR'], GPS = ['GPS-R', 'GPS-F'];
 let RPV = {};
 const PSPEC = [
-  {k: 'error', label: 'internal error', type: 'select', opts: [['R', 'R: amplitude R-factor'], ['NLL', 'NLL: Poisson neg. log-likelihood'], ['RQ', 'fitted ⟨RF⟩q'], ['DQ', 'fitted ⟨D⟩q']],
-   help: 'the metric that picks each seed\'s kept iterate (its lowest value) and ranks the seeds. R and NLL: every iteration. Fitted ⟨RF⟩q / ⟨D⟩q (as step 6, with the partial coherence fitted): the iterate is fitted every few iterations (each fit ~0.3 s per seed), scored after the run'},
-  {k: 'fit_every', label: 'coherence fit every', type: 'int', unit: 'iterations', when: () => ['RQ', 'DQ'].includes(RPV.error), help: 'how often the iterate is fitted for the fitted error: 1 = every iteration (slow: one fit of ~0.3 s per iteration and seed)'},
+  {k: 'error', label: 'internal error', type: 'select', opts: [['R', 'R: amplitude R-factor'], ['NLL', 'NLL: Poisson negative log-likelihood'], ['RQ', 'fitted ⟨RF⟩q'], ['DQ', 'fitted ⟨D⟩q']],
+   help: 'the metric that picks each seed\'s kept iterate (its lowest value) and ranks the seeds. R and NLL: every iteration. Fitted ⟨RF⟩q / ⟨D⟩q (as step 6, with the partial coherence fitted): the algorithm runs with R, its iterate is sampled every "coherence fit every" iterations and the samples are fitted after the run (~0.3 s per fit and seed)'},
+  {k: 'fit_every', label: 'coherence fit every', type: 'int', unit: 'iterations', when: () => ['RQ', 'DQ'].includes(RPV.error), help: 'how often the iterate is sampled for the fitted error (the samples are fitted after the run): 1 = every iteration (slow: ~0.3 s per iteration and seed)'},
   {k: 'beta', label: 'beta (relaxation)', type: 'sched', algs: RAAR_LIKE},
-  {k: 'beta_type', label: 'beta evolves', type: 'select', opts: [['const', 'constant / as scheduled'], ['linear', 'linearly to beta_lim'], ['step', 'in steps to beta_lim (RAAR paper)']], algs: RAAR_LIKE},
+  {k: 'beta_type', label: 'beta evolves', type: 'select', opts: [['const', 'constant / as scheduled'], ['linear', 'linearly to beta_lim'], ['step', 'smooth early rise to beta_lim (RAAR paper)']], algs: RAAR_LIKE},
   {k: 'beta_lim', label: 'final beta (beta_lim)', type: 'float', algs: RAAR_LIKE, when: () => RPV.beta_type !== 'const',
-   help: 'the value beta moves to when "beta evolves" is linear or step'},
+   help: 'the value beta moves to when "beta evolves" is not constant (only with a single beta row: a schedule of several rows is followed as it is)'},
   {k: 'boundary_push', label: 'boundary push', type: 'float', unit: 'fraction (at the end)', algs: RAAR_LIKE,
    help: 'the final fraction of the iterations in which beta decreases linearly from 1 to 0'},
   {k: 'sigma', label: 'sigma (magnitude relaxation)', type: 'sched', algs: GPS},
@@ -1154,9 +1198,9 @@ const PSPEC = [
   {k: 't', label: 't (magnitude step)', type: 'sched', algs: GPS},
   {k: 's', label: 's (support step)', type: 'sched', algs: GPS},
   {k: 'shrinkwrap', label: 'ShrinkWrap', type: 'bool', help: 'update the support during the iterations'},
-  {k: 'sigma_initial', label: 'ShrinkWrap: initial blur', type: 'float', when: () => RPV.shrinkwrap},
-  {k: 'sigma_limit', label: 'ShrinkWrap: final blur', type: 'float', when: () => RPV.shrinkwrap},
-  {k: 'ratio_update', label: 'ShrinkWrap: blur step ratio', type: 'float', when: () => RPV.shrinkwrap},
+  {k: 'sigma_initial', label: 'ShrinkWrap: initial blur (px)', type: 'float', when: () => RPV.shrinkwrap},
+  {k: 'sigma_limit', label: 'ShrinkWrap: final blur (px)', type: 'float', when: () => RPV.shrinkwrap},
+  {k: 'ratio_update', label: 'ShrinkWrap: blur step ratio', help: 'the relative decrease of the blur per update (0.01 = 1 %)', type: 'float', when: () => RPV.shrinkwrap},
   {k: 'threshold', label: 'ShrinkWrap: threshold', type: 'float', when: () => RPV.shrinkwrap, help: 'fraction of the blurred maximum'},
   {k: 'interval', label: 'ShrinkWrap: every', type: 'int', unit: 'iterations', when: () => RPV.shrinkwrap},
 ];
@@ -1164,7 +1208,7 @@ function toPairs(v) { if (!Array.isArray(v)) return [[0, v]]; const r = []; for 
 function fromPairs(r) { r = r.filter(x => Number.isFinite(x[0]) && Number.isFinite(x[1])).sort((a, b) => a[0] - b[0]); return r.length <= 1 ? (r[0]?.[1] ?? 0) : r.flat(); }
 function renderParams() {
   const v = RPV, opt = (o, cur) => o.map(([a, b]) => `<option value="${a}" ${String(a) === String(cur) ? 'selected' : ''}>${b}</option>`).join('');
-  let h = `<label>algorithm</label><select onchange="RPV.algorithm=this.value;renderParams()">${opt([['model', 'k2rNN'], ['cut', 'zero outside the support'], ...ALGS.algorithms.map(a => [a, a])], v.algorithm)}</select>`;
+  let h = `<label>algorithm</label><select onchange="RPV.algorithm=this.value;renderParams()">${opt([['model', 'k2rNN (with your mask)'], ['cut', 'support cut (zero outside, no iterations)'], ...ALGS.algorithms.map(a => [a, a])], v.algorithm)}</select>`;
   if (v.algorithm === 'cut') {  // the shown output with every pixel outside the support set to 0 (no iterations)
     $('rparams').innerHTML = h + `<span></span><div class="mute" style="font-size:11px">the shown output with every pixel outside your support (cyan) set to 0, e.g. to drop small residues around the object; no iterations and no parameters. Its fitted ${Dq} / ${RFq} tell whether the cut stays consistent with the pattern (residues that carried signal raise them)</div>`;
     return;
@@ -1181,12 +1225,12 @@ function renderParams() {
     if (v.n_seed > 1 && v.phase_ratio > 0) {  // where the seeds run (the selected GPUs no long one-GPU step holds; the auto batch)
       const gs = ALGS.gpus || [], nd = Math.max(1, gs.length), fit = ['RQ', 'DQ'].includes(v.error);
       const cap = fit ? ALGS.vram_cap_fitted : ALGS.vram_cap, ab = ALGS.auto_batch ?? v.n_seed;  // cap: the roomiest GPU (a full one is left out)
-      const tip = `the seeds run in batches dealt out in turn over the GPUs checked under Resources (those no long one-GPU step holds); a batch: PhaseRetrieval's OptimalBatchSize (the L2-cache batch, or the batch that outlasts the kernel launches on a small cache), at most what fits in each GPU's free memory when the trial starts (measured again then; a GPU without room for one start is left out), balanced so that every GPU gets as many batches; on identical GPUs the starts and the result do not depend on it`;
-      if (cap === 0) h += `<span></span><span style="color:#b45309" title="${esc(tip)}">no GPU for the steps has room for one start now (${Object.entries(ALGS.vram_free_gib || {}).map(([g, f]) => `GPU ${g}: ${f} GiB free`).join(', ')}): free one (e.g. Unload the VLM) or check fewer GPUs</span>`;
+      const tip = `the seeds run in batches dealt out in turn over the GPUs checked under Resources (those no long one-GPU step holds); the batch size is chosen for speed, at most what fits in each GPU's free memory when the trial starts (measured again then; a GPU without room for one seed is left out), and balanced so that every GPU gets as many batches; on identical GPUs the result does not depend on the batch size`;
+      if (cap === 0) h += `<span></span><span style="color:#b45309" title="${esc(tip)}">none of the checked GPUs has room for one seed now (${Object.entries(ALGS.vram_free_gib || {}).map(([g, f]) => `GPU ${g}: ${f} GiB free`).join(', ')}): free memory (e.g. Unload the assistant) or check other GPUs under Resources</span>`;
       else {
         const b0 = Math.max(1, Math.min(ab, cap ?? Infinity, v.n_seed));
         const nb = Math.max(nd, Math.ceil(Math.ceil(v.n_seed / b0) / nd) * nd), b = Math.max(1, Math.ceil(v.n_seed / nb));  // balanced, as the server
-        h += `<span></span><span class="mute" title="${esc(tip)}">on GPU${gs.length > 1 ? 's' : ''} ${gs.join(', ') || '–'} (the selected GPUs)${(ALGS.gpus_full || []).length ? `, GPU ${ALGS.gpus_full.join(', ')} full now` : ''}, ${b} start${b > 1 ? 's' : ''} per batch${cap != null && cap < Math.min(ab, v.n_seed) ? ' (free memory)' : ''}</span>`;
+        h += `<span></span><span class="mute" title="${esc(tip)}">on GPU${gs.length > 1 ? 's' : ''} ${gs.join(', ') || '–'} (the selected GPUs)${(ALGS.gpus_full || []).length ? `, GPU ${ALGS.gpus_full.join(', ')} full now` : ''}, ${b} seed${b > 1 ? 's' : ''} per batch${cap != null && cap < Math.min(ab, v.n_seed) ? ' (free memory)' : ''}</span>`;
       }
     }
     if (v.n_seed > 1 && v.phase_ratio > 0) h += `<label title="each seed keeps its own best iterate by the internal error; the trial's image: the best of them, or a combination of the best N (aligned to the best by shift and twin; support: Li threshold)">final object</label><select onchange="RPV.combine=this.value;renderParams()">${opt([['best', 'the best seed\'s object'], ['mean', 'arithmetic mean of the best N'], ['geo', 'geometric mean of the best N'], ['lowrank', 'rank-1 approximation of the best N']], v.combine)}</select>` +
@@ -1216,7 +1260,7 @@ function trialParams() {
 function loadTrialParams(n) {  // a trial's cached parameters back into the panel
   const t = TRIALS.find(x => x.n === n); if (!t) return;
   for (const p of PSPEC) if (t.params && t.params[p.k] !== undefined) RPV[p.k] = p.type === 'sched' ? toPairs(t.params[p.k]) : t.params[p.k];
-  if (t.algorithm === 'model' || t.algorithm === 'cut') { RPV.algorithm = t.algorithm; renderParams(); toast(`trial #${n}: ${t.algorithm === 'cut' ? 'zero outside the support' : 'k2rNN'} (no parameters)`); return; }
+  if (t.algorithm === 'model' || t.algorithm === 'cut') { RPV.algorithm = t.algorithm; renderParams(); toast(`trial #${n}: ${t.algorithm === 'cut' ? 'support cut' : 'k2rNN'} (no parameters)`); return; }
   Object.assign(RPV, {algorithm: t.algorithm, n_iter: t.n_iter, init: t.init === 'random' ? 'random' : 'shown', n_seed: t.n_seed,
     phase_ratio: t.phase_ratio ?? 1, best_n: t.best_n > 1 ? t.best_n : RPV.best_n, combine: t.combine || 'best', save_best: t.best_saved ?? true});
   renderParams(); toast(`parameters of trial #${n} loaded`);
@@ -1301,7 +1345,7 @@ function showTrials() {
     const tb = trialBin(t), mdl = t.algorithm === 'model', cut = t.algorithm === 'cut';
     const ch = (kids[t.n] || []).map(c => '#' + c.n), p_ = par(t);
     if (depth) d.style.borderLeft = `${Math.min(depth, 4) * 4}px solid #c7d2fe`;
-    d.innerHTML = `<div class="trh"><b>#${t.n} ${mdl ? 'k2rNN' : cut ? 'support cut' : esc(t.algorithm)}</b>${tb !== RS.binning_processing ? ` <span class="st st-new" title="binning ${tb} × ${tb}">b${tb}</span>` : ''}${RFINAL === t.n ? ' <span class="ok">· final</span>' : ''}</div><button class="b sm danger trx" title="${ch.length ? `the start of ${ch.join(', ')}: remove those first` : 'remove this trial'}" ${ch.length ? 'style="opacity:.4"' : ''}>✕</button>
+    d.innerHTML = `<div class="trh"><b>#${t.n} ${mdl ? 'k2rNN' : cut ? 'support cut' : esc(t.algorithm)}</b>${tb !== RS.binning_processing ? ` <span class="st st-new" title="binning ${tb} × ${tb}">b${tb}</span>` : ''}${RFINAL === t.n ? ' <span class="ok">· final</span>' : ''}</div><button class="b sm danger trx" title="${ch.length ? `${ch.join(', ')} started from this trial: remove them first` : 'remove this trial'}" ${ch.length ? 'style="opacity:.4"' : ''}>✕</button>
       <div class="tc${tb !== RS.binning_processing ? ' tri' : ''}" ${tb !== RS.binning_processing ? `title="binning ${tb} × ${tb}"` : ''}></div><div>fitted ${Dq} <b>${fx(t.dq, 3)}</b> · ${RFq} <b>${fx(t.rq, 3)}</b>${t.sigma != null ? ` · σ ${fmtSigma(t.sigma)}` : ''}</div>
       <div class="mute">${mdl ? (t.masked_px ? `with your mask (${t.masked_px} bins)` : 'no pattern mask') + (t.twin ? ' · twin' : '') : cut ? `${trialStart(t)} · ${t.support_px} px kept` : `${t.n_iter} it. · ${trialStart(t)}`}${ch.length ? ` · → ${ch.join(', ')}` : ''}</div>`;
     d.querySelector('button').onclick = (e) => { e.stopPropagation(); deleteTrial(t.n); };
@@ -1351,7 +1395,7 @@ async function showResult(n) {  // the k2rNN output or a trial in the support vi
       <button class="b sm" onclick="useTrialSupport()" title="copy this trial's support into your working support (cyan) for the next trial">use as the working support</button>` : `support ${t.support_px} px`;
   const fin = RFINAL === t.n ? '<span class="ok">the final image of this hit</span> ' : `<button class="b sm p" onclick="setFinal(${t.n})">use as the final image</button> `;
   if (t.algorithm === 'cut') {  // the shown output zeroed outside the support
-    $('rdetail').innerHTML = fin + `<b>trial #${t.n}: zero outside the support</b>, ${esc(trialStart(t))}${trialBin(t) !== RS.binning_processing ? ` at binning ${trialBin(t)} × ${trialBin(t)}` : ''}: ${t.support_px} px kept${t.support_outside_px ? ` (${t.support_outside_px} px of the support lay outside the shifted window)` : ''}<br>
+    $('rdetail').innerHTML = fin + `<b>trial #${t.n}: support cut</b> (zero outside the support), ${esc(trialStart(t))}${trialBin(t) !== RS.binning_processing ? ` at binning ${trialBin(t)} × ${trialBin(t)}` : ''}: ${t.support_px} px kept${t.support_outside_px ? ` (${t.support_outside_px} px of the support lay outside the shifted window)` : ''}<br>
       fitted ${Dq} <b>${fx(t.dq, 3)}</b>, ${RFq} <b>${fx(t.rq, 3)}</b>${t.sigma != null ? `, σ <b>${fmtSigma(t.sigma)}</b>` : ''} (k2rNN output: ${fx(RS.quality_model.dq, 3)}, ${fx(RS.quality_model.rq, 3)}${t.parent != null ? `; trial #${t.parent}: ${fx(TRIALS.find(x => x.n === t.parent)?.dq, 3)}, ${fx(TRIALS.find(x => x.n === t.parent)?.rq, 3)}` : ''}) · masked bins ${t.masked_px}
       <div class="mute" style="margin-top:3px">${esc(t.note || '')}</div>`;
     RPATH = []; return;
@@ -1434,7 +1478,7 @@ function trialStart(t) {  // how a trial started, in short
   return from + cb;
 }
 async function deleteTrial(n) {
-  if (!RK || (n === null && !confirm('Remove all trials of this hit?'))) return;
+  if (!RK || (n === null && !confirm('Remove all trials of this hit, at every binning? If one of them is the final image, the k2rNN output becomes final again.'))) return;
   const r = await post('/api/refine/delete', {key: RK, n});
   if (r.error) { toast(r.error, 7000); return; }  // a trial with descendants stays
   TRIALS = r.trials;
@@ -1453,7 +1497,7 @@ async function treeTab() {  // the tab reloads only when the tree, its comments,
 async function loadTree() {
   TREE = await get('/api/tree/data');
   const fl = Object.keys(TREE.fluences || {}).sort((a, b) => parseFloat(a) - parseFloat(b));  // numeric (an integer-like key would come first)
-  if (!fl.length) { $('treeview').innerHTML = '<div class="card">no tree yet: "Build the delay tree"</div>'; return; }
+  if (!fl.length) { $('treeview').innerHTML = '<div class="card">no tree yet: click "Build the delay tree" above</div>'; return; }
   $('treeview').innerHTML = intactBox(TREE.fluences[fl[0]]) + (fl.length > 1 ? fluenceBox(fl) : '') + fl.map(f => treeFluence(f, TREE.fluences[f])).join('');
   document.querySelectorAll('.cellimgs, .tmembers').forEach(el => lazyThumbs(el));
   fl.forEach(f => drawTree(f));
@@ -1521,7 +1565,7 @@ function treeFluence(f, v) {
     + (pg?.order ? `Polygon order${(pg.orders || []).length > 1 ? 's' : ''} ${(pg.orders?.length ? pg.orders : [{k: pg.order, cut: pg.cut, how: pg.how}]).map(o => `${o.k} (|s${o.k}| ≥ ${o.cut}${o.how ? ', ' + o.how : ''})`).join(' and ')}${(pg.orders || []).length > 1 ? ', a single above two cuts taking the higher fold' : ''}: regular polygons in sectors of their orientation (folded by the twin image and the mirror about the horizontal), stretched ones by their stretch axis; tiles for the ${v.major_family} family. ` : '')
     + `Columns: intact (no pump), ≤0 (the pumped delays ≤ 0 pooled), then the delays. `
     + (ab ? `Nodes: aspect bins ${ab.names.join(' / ')} (${ab.how === 'given' ? 'your cuts' : ab.cuts.length ? `cut at the density valley ${ab.cuts.join(', ')} (in ${ab.valley_stability.filter(x => x >= 0.8).map(x => Math.round(100 * x) + ' %').join(', ')} of bootstrap resamples)` : 'one mode: no cut'}). ` : '')
-    + `Similarity of the delay means by step: ${(v.similarity_by_step || []).slice(0, 6).map(x => x.toFixed(2)).join(', ')} (falling: gradual change). Counts: red < 5, orange < 10.`
+    + `Similarity (cosine) of the delays' mean embeddings 1, 2, 3, … delays apart: ${(v.similarity_by_step || []).slice(0, 6).map(x => x.toFixed(2)).join(', ')} (falling with the distance: a gradual change). Counts: red < 5, orange < 10.`
     + (res ? ` Refined finals: ${Object.entries(res.finals_by_binning).map(([bb, c]) => `${c} at binning ${bb}`).join(', ')}, Fourier-resampled to binning ${res.processing_binning} and min-cut placed (a smaller binning, i.e. a smaller q range, keeps its lower real-space resolution).` : '');
   const le0 = !v.le0_singles && !TREE.intact_only && !del.every(d => d === 'intact') && v.hits_by_column?.['≤0'] ? ` · <span style="color:#b45309">≤0: no singles labelled yet (${v.hits_by_column['≤0']} hits)</span>` : '';
   const tiles = treeTileClasses(v), hasRound = !!v.classes.round;
@@ -1533,7 +1577,7 @@ function treeFluence(f, v) {
     <div class="dtable" style="margin-top:8px"><table><tr><th>class</th>${del.map(d => `<th>${dlab(d)}</th>`).join('')}</tr>${rows}
       <tr><th>all classes</th>${tot.map(n => `<td>${cnt(n)}</td>`).join('')}</tr></table></div>
     ${io ? '' : treePopulation(v) + treeFlows(v) + (v.population?.classes ? comBox('population') : '')}
-    <h3 style="margin-top:10px">tree <span class="hint" title="One tile per orientation class, with the isotropic lane below (aspect near 1: spheres, regular polygons, rods seen along their axis). A box = one aspect bin at one delay (its representative: your choice, else the medoid). Click a box for its singles. Curves: the optimal transport between consecutive delays (≥ 20 % of the later node or ≥ 5 % of a delay's singles), width ~ the transported share, coloured by the class it comes from.">ⓘ</span></h3>
+    <h3 style="margin-top:10px">tree <span class="hint" title="One tile per class of the major family (an orientation sector), with the isotropic lane below (aspect near 1: spheres, rods seen end-on and, without a polygon order, regular polygons). A box = one aspect bin at one delay (its representative: your choice, else the medoid). Click a box for its singles. Curves: the optimal transport between consecutive delays (≥ 20 % of the later node or ≥ 5 % of a delay's singles), width ~ the transported share, coloured by the class it comes from.">ⓘ</span></h3>
     ${tiles.map(tc => `<div style="margin-top:6px;font-size:12px"><b style="color:${ccol(v, tc)}">${esc(cname(tc))}</b>${tc !== 'round' && hasRound ? '<span class="mute"> + isotropic</span>' : ''}</div>
       <div class="tree" id="tree_${f}_${cidOf(tc)}"></div><div class="tmembers strip" id="tmem_${f}_${cidOf(tc)}"></div>${io ? '' : comBox(tc)}`).join('')}</div>`;
 }
@@ -1574,8 +1618,8 @@ function treePopulation(v) {  // the violins only (with a polygon order also its
       const sig = !r.in_baseline && !s_.few && s_.ks_significant, ps = s_.pooled;
       return `<td class="${s_.few ? 'mute' : ''}" style="${sig ? 'color:#dc2626;font-weight:600' : ''}" title="${s_.n} of the sector + ${s_.n_round} isotropic singles (effective n ${s_.n_eff}); shift ${PCT(s_.ks)} ${esc(cword(s_.ks_direction))}, noise ${PCT(s_.ks_noise95)}${ps ? `; pooled ${esc(ps.delays.join('+'))}: median ${f(ps.median)}, shift ${PCT(ps.ks)}` : ''}">${f(s_.median)}</td>`; }).join('') + '</tr>'; }).join('') + '</table></div>';
   const bk = {intact: 'intact', le0: 'delays ≤ 0', both: 'intact + delays ≤ 0'}[p.baseline_kind] || p.baseline_kind || 'intact';
-  const warn = !b.n ? `<div style="color:#b45309">No baseline singles (the baseline: ${esc(bk)}): no comparison with it; label singles there (Hits) or change the baseline (Configuration), then build the tree again.</div>`
-    : b.n < 30 ? `<div style="color:#b45309">Only ${b.n} baseline singles (${esc(bname)}): label more there (Hits) or change the baseline (Configuration).</div>` : '';
+  const warn = !b.n ? `<div style="color:#b45309">No baseline singles (the baseline: ${esc(bk)}): no comparison with it; label singles there (Hits) or change "Tree: population baseline" (Pipeline › Configuration), then build the tree again.</div>`
+    : b.n < 30 ? `<div style="color:#b45309">Only ${b.n} baseline singles (${esc(bname)}): label more there (Hits) or change "Tree: population baseline" (Pipeline › Configuration).</div>` : '';
   return `<h3 style="margin-top:10px">shape and size per delay</h3>
     <div class="mute">baseline ${esc(b.n ? bname : bk)} (${b.n} singles) <span class="hint" title="Every shot is a different particle, so the change is read from the population. Violins: the kernel density of each delay (scaled to the same width; estimated on the log values and back-transformed, on a linear axis), the baseline's dashed, the median as a bar; red outline: the distribution differs from the baseline's beyond the noise level (Kolmogorov–Smirnov); greyed: fewer than 10 singles.">ⓘ</span></div>${warn}
     <div class="dtable">${kdeChart(p.kde_aspect, rows, r => r.median_aspect, 'aspect', r => r)}</div>
@@ -1698,7 +1742,7 @@ async function initViewer() {
   if (!vf) {
     vf = new ImageView($('iv_vframe'), {title: 'full frame (4 × 4 mean)', cmap: 'turbo', log: true, height: 420});
     vc = new ImageView($('iv_vcrop'), {title: 'model input', cmap: 'turbo', log: true, height: 420});
-    vr = new ImageView($('iv_vrec'), {title: 'k2rNN output (not yet)', cmap: 'bone', height: 420});
+    vr = new ImageView($('iv_vrec'), {title: 'k2rNN output (not reconstructed yet)', cmap: 'bone', height: 420});
   }
   pollViewer();
 }
@@ -1709,7 +1753,7 @@ function openViewerRuns() {
     <div class="row"><b>Run viewer: choose runs</b> <span class="hint" title="Read from the main cache (beamtime calibration) if there, else from the run viewer cache, else from the raw files.">ⓘ</span></div>
     <div class="row"><input id="vrfilter" placeholder="filter …" size="20" oninput="fillViewerRuns()">
       <button class="b sm" onclick="tickViewerRuns(true)">tick all shown</button><button class="b sm" onclick="tickViewerRuns(false)">untick all</button>
-      <span class="mute">label the ticked runs:</span><button class="b sm" onclick="labelTickedRuns('White')" title="X-rays without sample: never hits and never in a run's background pool; a run without background candidates takes the nearest White run's template (step 5 also reports how well the nearest template fits them)">White background</button><button class="b sm" onclick="labelTickedRuns('Dark')" title="no X-rays: left out of step 5 and everything after it">Dark background</button><button class="b sm" onclick="labelTickedRuns(null)">clear</button>
+      <span class="mute">label the ticked runs:</span><button class="b sm" onclick="labelTickedRuns('White')" title="X-rays without sample: never hits and never in a run's background pool; a run without background candidates takes the template of the White run nearest in time (step 5 also reports how well the nearest run's template fits the White run's shots)">White background</button><button class="b sm" onclick="labelTickedRuns('Dark')" title="no X-rays: left out of step 5 and everything after it">Dark background</button><button class="b sm" onclick="labelTickedRuns(null)">clear</button>
       <label class="mute"><input type="checkbox" id="vrraw"> read from the raw files (ignore the caches)</label>
       <label class="mute"><input type="checkbox" id="vrframes"> also the raw frames of cached runs (slow)</label>
       <span class="mute" id="vrinfo"></span></div>
@@ -1730,11 +1774,11 @@ const fmtPh = (v) => v == null ? '–' : v >= 1e6 ? (v / 1e6).toFixed(2) + ' M' 
 async function setRunLabel(runs, label) {  // White / Dark background runs (run_labels.csv next to your labels)
   const r = await post('/api/run_label', {runs, label}); if (r.error) { toast(r.error, 6000); return; }
   runs.forEach(q => { const x = RUNS.find(y => y.series === q.series && y.run === q.run); if (x) x.run_label = label; });
-  fillViewerRuns(); toast(`${runs.length} run${runs.length > 1 ? 's' : ''}: ${label ? label + ' background' : 'no run label'} (step 5 uses it on its next call)`);
+  fillViewerRuns(); toast(`${runs.length} run${runs.length > 1 ? 's' : ''}: ${label ? label + ' background' : 'no run label'} (step 5 uses it when it next runs)`);
 }
 function labelTickedRuns(l) { const runs = RUNS.filter(x => x.tick).map(x => ({series: x.series, run: x.run})); if (!runs.length) { toast('tick runs first'); return; } setRunLabel(runs, l); }
 function fillViewerRuns() {
-  $('vrtab').innerHTML = '<tr><th></th><th>series</th><th>run</th><th>fluence</th><th>delay</th><th title="median photons per shot (step 4); marked below the dark level of step 5">photons / shot</th><th title="White: X-rays without sample (never a hit, no template); Dark: no X-rays (left out)">run label</th><th>main cache</th><th>run viewer cache</th></tr>' + shownRuns().slice(0, 3000).map(x =>
+  $('vrtab').innerHTML = '<tr><th></th><th>prefix</th><th>run</th><th>fluence</th><th>delay</th><th title="median photons per shot (step 4); marked below the dark level of step 5">photons / shot</th><th title="White: X-rays without sample (never a hit, never in a background pool; its template can stand in for a run without background candidates); Dark: no X-rays (left out of step 5)">run label</th><th>main cache</th><th>run viewer cache</th></tr>' + shownRuns().slice(0, 3000).map(x =>
     `<tr><td><input type="checkbox" ${x.tick ? 'checked' : ''} onchange="RUNS.find(y => y.series === ${jsq(x.series)} && y.run === ${x.run}).tick = this.checked; vrCount()"></td>
      <td>${esc(x.series)}</td><td>${x.run}</td><td>${esc(x.fluence)}</td><td>${esc(x.delay)}</td>
      <td class="${x.photons != null && VDARK != null && x.photons < VDARK && !x.run_label ? 'excl' : 'mute'}" title="${x.photons != null && VDARK != null && x.photons < VDARK ? 'below the dark level of step 5 (' + fmtPh(VDARK) + ' photons): a white or dark background run? Its shots are left out unless labelled White' : ''}">${fmtPh(x.photons)}</td>
@@ -1784,7 +1828,7 @@ function viewerRunInfo() {  // the shown shot's run: source, calibration, raw fr
   const R = vrun(VCUR);
   document.querySelectorAll('.vrun-h.cur').forEach(x => x.classList.remove('cur')); $('vrh' + VS.run_of[VCUR])?.classList.add('cur');
   const fr = R.source === 'raw' ? '' : R.frames ? ' · raw frames loaded' : R.frames_error ? ' · raw frames: ' + R.frames_error : R.frames_loading ? ` · raw frames loading ${Math.round(100 * (R.frames_progress || 0))} %` : ' · raw frames not loaded';
-  $('vinfo2').textContent = `${R.series} run ${R.run}: ${R.shots} shots from ${R.source === 'cache' ? 'the main cache' : R.source === 'viewer cache' ? 'the run viewer cache (' + (R.written || '') + ')' : 'the raw files'} · gain ${R.gain.toFixed(3)} raw/photon (${R.gain_source}) · cut ${R.cut?.toFixed(2)} raw · main cache ${R.cached ? '✓' : '–'}, run viewer cache ${R.vcached ? '✓' : '–'}${R.save_error ? ' · saving failed: ' + R.save_error : ''}${fr}`;
+  $('vinfo2').textContent = `${R.series} run ${R.run}: ${R.shots} shots from ${R.source === 'cache' ? 'the main cache' : R.source === 'viewer cache' ? 'the run viewer cache (' + (R.written || '') + ')' : 'the raw files'} · gain ${R.gain.toFixed(3)} raw/photon (${R.gain_source}) · bad-value cut ${R.cut?.toFixed(2)} raw · main cache ${R.cached ? '✓' : '–'}, run viewer cache ${R.vcached ? '✓' : '–'}${R.save_error ? ' · saving failed: ' + R.save_error : ''}${fr}`;
 }
 function viewerStats() {  // the run viewer's labels as a bar chart per fluence: a bar per delay (Single, Multiple stacked)
   const el = $('vstats'); if (!VS || VS.status !== 'ready') { el.style.display = 'none'; return; }
@@ -1801,7 +1845,7 @@ function viewerStats() {  // the run viewer's labels as a bar chart per fluence:
 }
 // the labelled singles per (fluence, delay) as bar charts: per fluence a bar per delay, Single and Multiple stacked,
 // the singles above, labelled / all below (the run viewer: its shots; Hits: the hits); by: fluence -> delay -> {s, n, shots, runs}
-const barsLegend = (all) => `<i style="width:10px;height:10px;background:#2563eb;display:inline-block"></i> single (bar label) · <i style="width:10px;height:10px;background:#cbd5e1;display:inline-block"></i> multiple · below: labelled / ${all}`;
+const barsLegend = (all) => `<i style="width:10px;height:10px;background:#2563eb;display:inline-block"></i> single (count above the bar) · <i style="width:10px;height:10px;background:#cbd5e1;display:inline-block"></i> multiple · below: labelled / ${all}`;
 function caseBars(by) {
   const BW = 46, BH = 120;
   return [...by.entries()].sort((a, b) => (+a[0]) - (+b[0])).map(([f, m]) => {
@@ -1810,8 +1854,8 @@ function caseBars(by) {
     let bars = '';
     ds.forEach((d, xi) => {
       const c = m.get(d), x0 = 50 + xi * BW + 6, hs = c.s / mx * (BH - 14), hn = c.n / mx * (BH - 14), rs = c.runs?.length ? ` (runs ${c.runs.join(', ')})` : '';
-      bars += `<rect x="${x0}" y="${(BH - hs).toFixed(1)}" width="${BW - 12}" height="${hs.toFixed(1)}" fill="#2563eb"><title>delay ${esc(dlab(d))}${rs}: ${c.s} single</title></rect>`;
-      bars += `<rect x="${x0}" y="${(BH - hs - hn).toFixed(1)}" width="${BW - 12}" height="${hn.toFixed(1)}" fill="#cbd5e1"><title>delay ${esc(dlab(d))}: ${c.n} multiple</title></rect>`;
+      bars += `<rect x="${x0}" y="${(BH - hs).toFixed(1)}" width="${BW - 12}" height="${hs.toFixed(1)}" fill="#2563eb"><title>delay ${esc(dlab(d))}${rs}: singles ${c.s}</title></rect>`;
+      bars += `<rect x="${x0}" y="${(BH - hs - hn).toFixed(1)}" width="${BW - 12}" height="${hn.toFixed(1)}" fill="#cbd5e1"><title>delay ${esc(dlab(d))}: multiples ${c.n}</title></rect>`;
       bars += `<text x="${x0 + (BW - 12) / 2}" y="${BH + 13}" font-size="10" text-anchor="middle">${esc(String(d))}</text>
         <text x="${x0 + (BW - 12) / 2}" y="${(BH - hs - hn - 3).toFixed(1)}" font-size="10" text-anchor="middle" fill="${c.s < 10 ? '#b54708' : '#334155'}">${c.s}</text>
         <text x="${x0 + (BW - 12) / 2}" y="${BH + 25}" font-size="9" text-anchor="middle" fill="#64748b">${c.s + c.n}/${c.shots}</text>`;
@@ -1859,7 +1903,7 @@ async function loadFrames(ri) {
 async function useViewerLabels() {
   const r = await post('/api/viewer/use_labels', {});
   if (r.error) { toast(r.error, 6000); return; }
-  toast(`reference label files: ${r.reference_labels.length} (added ${r.file}${r.exists ? '' : '; it is written with the first label'})`, 6000);
+  toast(`${r.file} added to the reference label files (${r.reference_labels.length} in all)${r.exists ? '' : '; the file is created with the first label'}`, 6000);
   P = await get('/api/project'); loadProject(); pollViewer();
 }
 function centreParams() {
@@ -1908,8 +1952,8 @@ async function viewerShow() {
   } catch (e) { if (e.name !== 'AbortError') toast(String(e), 6000); }
   const rc = VREC.get(i);
   if (rc && rc.p === b + cp) {  // reconstructed at the shown binning and centre
-    vr.setData(rc.img, 64, 64, {keepView: true}); vr.setTitle(`model · ⟨D⟩q ${fx(rc.q.dq, 2)} · ⟨RF⟩q ${fx(rc.q.rq, 3)}`); }
-  else { vr.setData(new Float32Array(64 * 64), 64, 64, {keepView: true}); vr.setTitle('k2rNN output (not yet)'); }
+    vr.setData(rc.img, 64, 64, {keepView: true}); vr.setTitle(`k2rNN · fitted ⟨D⟩q ${fx(rc.q.dq, 2)} · ⟨RF⟩q ${fx(rc.q.rq, 3)}`); }
+  else { vr.setData(new Float32Array(64 * 64), 64, 64, {keepView: true}); vr.setTitle('k2rNN output (not reconstructed yet)'); }
 }
 async function autoCentre() {
   $('vinfo').textContent = 'automatic centre …';
@@ -1999,7 +2043,7 @@ function comCard(f, tc, title, subj) {  // a saved comment (read only), else whe
 }
 function comStatus(f, tc) {  // a tile comment's note: when, and whether the tree or the tile's node images changed since
   const com = TREE.comments?.[f]?.tiles?.[tc], v = TREE.fluences[f] || {};
-  return com ? `${VLM_NAME}, ${com.time}` + (com.tree_time < TREE.tree_time ? ' (for an earlier tree)' : !['population', 'fluences', 'intact'].includes(tc) && com.reps_sig !== v.reps_sig_tiles?.[tc] ? ' (the node images changed since: write it again)' : '') : '';
+  return com ? `${VLM_NAME}, ${com.time}` + (com.tree_time < TREE.tree_time ? ' (written for an earlier tree: write it again)' : !['population', 'fluences', 'intact'].includes(tc) && com.reps_sig !== v.reps_sig_tiles?.[tc] ? ' (the node images changed since: write it again)' : '') : '';
 }
 const FLU_KEY = '_fluences';  // app.py FLU_KEY: the comment on the fluence dependence
 const INT_KEY = '_intact';  // app.py INTACT_KEY: the comment on the intact singles' shape and orientation
@@ -2091,7 +2135,7 @@ async function openCacheRuns() {
   $('crbg')?.remove(); document.body.insertAdjacentHTML('beforeend', `<div class="modal-bg" id="crbg"><div class="modal" style="width:min(900px,96vw)">
     <div class="row"><b>3b Cache chosen runs</b><span class="hint" title="the main photon cache with the beamtime calibration (step 2a) for the ticked runs; a run already cached with the same configuration is kept as it is. The run viewer's own caches are separate (shown for reference) and are not used here.">ⓘ</span></div>
     <div class="row"><input id="crfilter" placeholder="filter …" size="20" oninput="fillCacheRuns()">
-      <button class="b sm" onclick="tickCacheRuns('all')">tick all shown</button><button class="b sm" onclick="tickCacheRuns('missing')">tick the shown not cached</button><button class="b sm" onclick="tickCacheRuns('none')">untick all</button>
+      <button class="b sm" onclick="tickCacheRuns('all')">tick all shown</button><button class="b sm" onclick="tickCacheRuns('missing')">tick the shown runs not cached</button><button class="b sm" onclick="tickCacheRuns('none')">untick all</button>
       <button class="b sm" onclick="loadCacheRuns()">refresh</button><span class="mute" id="crinfo"></span></div>
     <div class="list"><table id="crtab"></table></div>
     <div class="row" style="justify-content:flex-end"><button class="b p" onclick="updateCacheRuns()">Update the cache for the ticked runs</button>
@@ -2106,7 +2150,7 @@ async function loadCacheRuns() {
 function fillCacheRuns() {
   const f = ($('crfilter')?.value || '').toLowerCase();
   const rows = CRUNS.filter(x => !f || `${x.series} ${x.run} ${x.fluence} ${x.delay}`.toLowerCase().includes(f));
-  $('crtab').innerHTML = '<tr><th></th><th>series</th><th>run</th><th>fluence</th><th>delay</th><th>shots (index)</th><th>main cache</th><th>run viewer cache</th></tr>' + rows.map(x =>
+  $('crtab').innerHTML = '<tr><th></th><th>prefix</th><th>run</th><th>fluence</th><th>delay</th><th>shots (index)</th><th>main cache</th><th>run viewer cache</th></tr>' + rows.map(x =>
     `<tr><td><input type="checkbox" class="crsel" value="${esc(x.series)}:${x.run}" ${x.tick ? 'checked' : ''} onchange="CRUNS.find(y => y.series === ${jsq(x.series)} && y.run === ${x.run}).tick = this.checked; crCount()"></td>
      <td>${esc(x.series)}</td><td>${x.run}</td><td>${esc(x.fluence)}</td><td>${esc(x.delay)}</td><td>${x.shots ?? '-'}</td>
      <td class="${x.cached ? 'ok' : 'mute'}">${x.cached ? 'cached ' + esc(x.cache_time) : 'not cached'}</td><td class="mute">${x.vcache_time ? esc(x.vcache_time) : '-'}</td></tr>`).join('');
@@ -2140,7 +2184,7 @@ function alignTiles() {
     for (const t of tiles) {
       const cols = [...t.children].filter(c => c.classList.contains('rcol'));
       for (const sel of ['.rhead', '.iv-bar', '.iv-tools']) {
-        const els = cols.map(c => [...c.querySelectorAll(sel)].find(e => e.offsetParent !== null)).filter(Boolean);
+        const els = cols.map(c => [...c.querySelectorAll(sel)].find(e => e.offsetParent !== null && !e.closest('.iv-max'))).filter(Boolean);
         els.forEach(e => { e.style.minHeight = ''; });
         if (els.length < 2) continue;
         const h = Math.max(...els.map(e => e.getBoundingClientRect().height));

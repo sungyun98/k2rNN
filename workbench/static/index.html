@@ -22,7 +22,7 @@
         <button class="b" onclick="loadProject()">Revert</button><span class="mute" id="cfgmsg"></span></div>
         <div id="cfg" style="margin-top:8px"></div></div>
       <div class="card"><div class="row"><h3 style="margin:0">Steps</h3>
-        <button class="b p" id="runneeded" onclick="runNeeded()" title="run every step that has to run, in order; a step runs only if it still has to after the ones before it">Run the needed steps</button>
+        <button class="b p" id="runneeded" onclick="runNeeded()" title="run every step that is out of date, in order, each after the one before has finished; a step after them runs too if it then becomes out of date; a failed step stops the rest">Run the needed steps</button>
         <button class="b" onclick="openFiles()" title="the files the steps and the GUI made: inspect and delete">Files…</button>
         <span class="mute" id="stepsum"></span></div>
         <div id="chainbar" style="margin-top:4px"></div>
@@ -36,10 +36,10 @@
         <table id="jobs" style="margin-top:6px"></table>
         <div class="row" id="logbar" style="display:none;margin-top:6px"><span class="mute">log of <b id="logname"></b></span><button class="b sm" onclick="closeLog()">Close log</button></div>
         <pre id="log" style="display:none"></pre></div>
-      <div class="card asst"><div class="row"><h3 style="margin:0">Assistant</h3><span class="mute">Qwen3.5-9B · actions run only after Apply</span> <span class="hint" title="Qwen3.5-9B, a local vision-language model (nothing leaves the computer; optional: set its weights directory in the configuration, Models): BF16 on GPUs with native BF16, else FP32 if the GPU memory allows, else FP16; ~20–40 s per answer without thinking; guided by workbench/assistant_guide.md. Tell it the experiment's parameters (photon energy, sample-to-detector distance, detector pixel size, binning, the sample) for answers in nm and better comments and names. A GPU step that may use its GPU asks before unloading it (Load it again afterwards).">ⓘ</span>
+      <div class="card asst"><div class="row"><h3 style="margin:0">Assistant</h3><span class="mute">Qwen3.5-9B · actions run only after Apply</span> <span class="hint" title="Qwen3.5-9B, a local vision-language model (nothing leaves the computer; optional: set the VLM weights directory in Configuration › Models). Precision auto: BF16 on GPUs with native BF16, else FP32 if the GPU memory allows, else FP16; ~20–40 s per answer without thinking; guided by workbench/assistant_guide.md. Tell it the experiment's parameters (photon energy, sample-to-detector distance, detector pixel size, binning, the sample) for answers in nm and better comments and names. A step that may use its GPU asks first: run alongside it, or unload it (Load brings it back).">ⓘ</span>
           <span style="flex:1"></span><span class="mute" id="vlmst">not loaded</span>
           <button class="b sm" onclick="clearChat()" title="clear the conversation (what the assistant was told is forgotten too)">Clear chat</button>
-          <button class="b sm p" id="vlmload" onclick="vlmLoad()" title="load the VLM onto the first selected GPU (the next one too only if it needs the memory); it greets you when ready">Load</button><button class="b sm" id="vlmunload" onclick="vlmUnload()" disabled title="free its GPU memory">Unload</button></div>
+          <button class="b sm p" id="vlmload" onclick="vlmLoad()" title="load the VLM onto the first checked GPU (Resources; the next one too only if it needs the memory); it greets you when ready">Load</button><button class="b sm" id="vlmunload" onclick="vlmUnload()" disabled title="free its GPU memory">Unload</button></div>
         <div class="chatwrap"><div class="chat" id="chat"></div>
           <div class="spinwrap" id="vlmspin" style="display:none"><div class="spinner"></div><div id="vlmspinmsg">loading Qwen3.5-9B …</div></div></div>
         <textarea id="msg" rows="1" placeholder="Load the assistant (top right) to chat" disabled oninput="growMsg()" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}"></textarea>
@@ -47,12 +47,12 @@
           <label class="mute" title="what the assistant sees with your message: a group's representatives, all groups, the hit shown in Hits, or a delay-tree panel (its image and numbers)">show it <select id="asubj" onchange="subjChanged()"></select></label>
           <button class="b" id="ataskb" style="display:none" onclick="assistTask()" disabled></button>
           <label class="mute" title="Qwen3.5's thinking mode: reasons before answering (for questions on CDI methods or the experiment; the group names and the tree comments never think). Off by default."><input type="checkbox" id="athink" onchange="$('aeffort').style.display=this.checked?'':'none'"> thinking</label>
-          <select id="aeffort" style="display:none" title="the thinking budget: low 512 / medium 2048 / high 8192 tokens; when it runs out the model answers from what it has (e.g. at ~10 tokens/s: ~1 / 4 / 14 min; several times faster in BF16 on GPUs with native BF16)"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select>
+          <select id="aeffort" style="display:none" title="the thinking budget: low 512 / medium 2048 / high 8192 tokens; when it runs out the model answers from what it has (e.g. at ~10 tokens/s: ~1 / 3.5 / 14 min; several times faster in BF16 on GPUs with native BF16)"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select>
           <span style="flex:1"></span><button class="b p" id="sendb" onclick="send()" disabled>Send</button><button class="b danger" id="stopb" onclick="vlmStop()" style="display:none" title="stop the answer, the comment or the naming (nothing of it is kept)">Stop</button></div>
         <div class="row arow"><span class="mute">group names:</span>
-          <select id="anames" onchange="$('anamecase').style.display=this.value==='case'?'':'none'" title="which groups to name: the groups of the current grouping (Groups tab), or the per-case groups of step 7b (one case, or every case)"><option value="groups">the groups (current grouping)</option><option value="case">the groups per case: one case</option><option value="cases">the groups per case: every case</option></select>
+          <select id="anames" onchange="$('anamecase').style.display=this.value==='case'?'':'none'" title="which groups to name: the groups of the current grouping (Groups tab), or the per-case groups of step 7b (one case, or every case)"><option value="groups">groups of the current grouping</option><option value="case">per-case groups: one case</option><option value="cases">per-case groups: every case</option></select>
           <select id="anamecase" style="display:none"></select>
-          <button class="b" id="anameb" onclick="nameGroups()" disabled title="the VLM names each group from its 16 representatives, with what you told it in this conversation (e.g. the sample); the names are used on Apply">Name groups</button></div></div>
+          <button class="b" id="anameb" onclick="nameGroups()" disabled title="the VLM names each group from its 16 representatives, with what you told it in this conversation (e.g. the sample); the names are saved on Apply">Name groups</button></div></div>
     </div>
   </div>
 </section>
@@ -61,10 +61,10 @@
   <div class="card row">
     <b id="ginfo"></b>
     <label>case <select id="gcase" onchange="loadGroups()"></select></label>
-    <label>groups <select id="gmode" onchange="loadGroups()"><option value="full">full-data grouping</option><option value="cases">per-case grouping (optional)</option></select></label>
-    <label title="which 100 hits of each group are shown, and in which order">examples <select id="gorder" onchange="loadGroups()"><option value="rq">lowest fitted ⟨RF⟩q first</option><option value="typical">most typical first</option></select></label>
-    <button class="b" onclick="runStep('s7b_group_cases', {case: $('gcase').value})" title="the optional per-case grouping of the selected case (all cases if none)">Run per-case grouping</button>
-    <button class="b" onclick="act({type:'reset_selection'}).then(loadGroups)">Default exclusion</button>
+    <label>groups <select id="gmode" onchange="loadGroups()"><option value="full">full-data groups (step 7a)</option><option value="cases">per-case groups (step 7b, optional)</option></select></label>
+    <label title="which 100 hits of each group are shown, and in which order">examples <select id="gorder" onchange="loadGroups()"><option value="rq" title="of the shown image: the final image where one is chosen, else the k2rNN output">lowest fitted ⟨RF⟩q first</option><option value="typical" title="nearest the group's mean real-space embedding first">most typical first</option></select></label>
+    <button class="b" onclick="runStep('s7b_group_cases', {case: $('gcase').value})" title="run the optional step 7b for the chosen case (every case when 'all cases' is chosen)">Run per-case grouping</button>
+    <button class="b" onclick="act({type:'reset_selection'}).then(loadGroups)" title="keep / exclude the groups as step 7a proposed (marked *): excluded are the groups above the largest gap in the groups' median fitted ⟨RF⟩q, and groups −1 (empty) and −2 (no excess photons)">Default exclusion</button>
   </div>
   <div class="card dtable"><table id="gtab"></table></div>
 </section>
@@ -74,11 +74,11 @@
     <label>group <select id="hgroup" onchange="loadHitList()"></select></label>
     <label>case <select id="hcase" onchange="loadHitList()"></select></label>
     <label>order <select id="horder" onchange="loadHitList()">
-      <option value="uncertain">priority: most uncertain first</option><option value="single">likely singles first</option>
-      <option value="nonsingle">likely multiples first</option><option value="unlabelled">unlabelled first</option>
-      <option value="rq">fitted ⟨RF⟩q (best first)</option><option value="name" title="numbers in the names compared as numbers (Au_2 before Au_10)">name: prefix, run, shot (ascending)</option>
-      <option value="group">as stored</option></select></label>
-    <button class="b p" onclick="runStep('recommend')" title="refit the recommendation from all labels">Update recommendations</button>
+      <option value="uncertain" title="the labelling priority: p(single) nearest 0.5 first; labelled hits last">most uncertain first</option><option value="single" title="highest p(single) first; labelled hits last">likely singles first</option>
+      <option value="nonsingle" title="lowest p(single) first; labelled hits last">likely multiples first</option><option value="unlabelled">unlabelled first</option>
+      <option value="rq" title="by the k2rNN output's fitted ⟨RF⟩q from step 6 (a chosen refinement does not count here): the best data consistency first">lowest fitted ⟨RF⟩q first</option><option value="name" title="numbers in the names compared as numbers (Au_2 before Au_10)">name (prefix, run, shot)</option>
+      <option value="group" title="the order of the processing's table (as step 5 wrote the shots)">processing order</option></select></label>
+    <button class="b p" onclick="runStep('recommend')" title="run the + step recommend again (a job in Pipeline): p(single) refitted from all labels, yours and the reference ones">Update recommendations</button>
     <span class="mute" id="hstat"></span>
     <div class="row fltrow" title="show only some of the hits listed by the group and case above; each list offers what those hits contain, in ascending order">
       <span class="mute">filter</span>
@@ -96,14 +96,14 @@
       <div class="row" style="margin:6px 0 10px">
         <button class="b labbtn" id="bS" onclick="labelCur(1)">Single <span class="kbd">S</span></button>
         <button class="b labbtn" id="bN" onclick="labelCur(0)">Multiple <span class="kbd">M</span></button>
-        <button class="b labbtn" id="bX" onclick="labelCur(-1)" title="not a hit (background only): never taken as a hit, and used for the background templates of step 5">Non-hit <span class="kbd">H</span></button>
+        <button class="b labbtn" id="bX" onclick="labelCur(-1)" title="not a hit (background only): always in step 5's background pool, never a hit; Single and Multiple shots are always hits">Non-hit <span class="kbd">H</span></button>
         <button class="b" onclick="labelCur(null)">Clear <span class="kbd">C</span></button>
       </div>
       <div id="hrec" class="mute"></div>
       <table class="info" id="hinfo" style="margin-top:6px"></table>
       <div class="row" style="margin-top:8px">
-        <label>pattern <select id="hpkind" onchange="showHit()"><option value="pattern">background-subtracted</option><option value="raw">raw counts</option><option value="template">run template</option></select></label>
-        <label>image <select id="hkind" onchange="showHit()"><option value="final">final (the chosen refinement, else k2rNN)</option><option value="view">k2rNN output, min-cut placement</option><option value="recon">k2rNN output, kept placement</option></select></label>
+        <label>pattern <select id="hpkind" onchange="showHit()"><option value="pattern">background-subtracted</option><option value="raw">raw counts (not subtracted)</option><option value="template">run template (the background)</option></select></label>
+        <label title="k2rNN's 64 × 64 window is periodic, so an object can come out split across its edge: the min-cut placement rolls the window so that its edges run along the emptiest row and column (used for display and refinement); the kept placement is the one step 6 kept">image <select id="hkind" onchange="showHit()"><option value="final">final (chosen refinement, else k2rNN)</option><option value="view">k2rNN output, min-cut placement</option><option value="recon">k2rNN output, kept placement</option></select></label>
       </div>
       <div class="row" style="margin-top:8px"><button class="b" onclick="queueRefine([curKey()])">Send to Refine <span class="kbd">R</span></button>
         <span class="mute"><span class="kbd">←</span><span class="kbd">→</span> previous / next · <span class="kbd">T</span> tick</span></div>
@@ -131,13 +131,13 @@
         <button class="b sm" onclick="qCheck('trials')" title="tick the shown hits with at least one trial (the others shown are unticked)">with trials</button></div>
       <div class="mute" id="rqcount" style="margin-top:6px"></div>
       <div id="rqueue"></div>
-      <div class="row" style="margin-top:6px"><button class="b sm danger" onclick="unqueueChecked()" title="the hits leave the queue only: their trials, final images, supports and masks stay (adding a hit again shows them)">remove the ticked</button>
-        <button class="b sm danger" onclick="unqueueCur()">remove the shown hit</button></div>
+      <div class="row" style="margin-top:6px"><button class="b sm danger" onclick="unqueueChecked()" title="the hits leave the queue only: their trials, final images, supports and masks stay (adding a hit again shows them)">Remove the ticked</button>
+        <button class="b sm danger" onclick="unqueueCur()">Remove the shown hit</button></div>
       <div class="mute" style="font-size:11px;margin-top:4px">removing hits from the queue keeps their refinement trials</div></div>
     <div class="card" style="min-width:0;padding:8px"><div class="cols c2" style="gap:8px">
     <div style="min-width:0" class="rcol"><div class="row rhead"><b style="font-size:13px">Input</b><span class="mute">the background-subtracted pattern</span>
-      <label class="mute" title="the hit at another binning: the run's template from step 5's white-background pool, then k2rNN; trials at that binning start from them">binning <select id="rbin" onchange="setBinning(+this.value)"></select></label><span class="mute" id="rbininfo" style="font-size:11px"></span></div><div id="iv_rpat"></div>
-      <div class="row" style="margin-top:4px"><button class="b sm" onclick="resetMask()">clear the mask</button>
+      <label class="mute" title="make the hit at another binning: the run's background template is rebuilt at that binning from step 5's background pool, then k2rNN reconstructs the hit; trials at that binning start from them">binning <select id="rbin" onchange="setBinning(+this.value)"></select></label><span class="mute" id="rbininfo" style="font-size:11px"></span></div><div id="iv_rpat"></div>
+      <div class="row" style="margin-top:4px"><button class="b sm" onclick="resetMask()">Clear the mask</button>
         <label class="mute"><input type="checkbox" id="rmaskshow" checked onchange="maskVisible()"> show the mask</label>
         <span class="mute" id="rmaskinfo"></span></div>
 </div>
@@ -150,27 +150,27 @@
       <div id="iv_rsup"></div><div id="iv_rfft" style="display:none"></div>
       <div class="row" style="margin-top:4px" id="supctl">
         <span class="mute">support from</span><select id="supsrc"><option value="model">the k2rNN output</option><option value="shown">the shown result</option></select>
-        <button class="b sm" onclick="autoSupport('li')" title="Li's minimum cross-entropy threshold">Li</button>
-        <button class="b sm" onclick="autoSupport('threshold')">threshold</button><span class="mute">at</span><input id="supfrac" value="0.1" size="3"><span class="mute">× max</span>
-        <label class="mute"><input type="checkbox" id="supshow" checked onchange="supVisible()"> show</label>
+        <button class="b sm" onclick="autoSupport('li')" title="the support = the pixels above Li's minimum cross-entropy threshold (the default support)">Li</button>
+        <button class="b sm" onclick="autoSupport('threshold')" title="the support = the pixels above the fraction at the right × the image's maximum">threshold</button><span class="mute">at</span><input id="supfrac" value="0.1" size="3"><span class="mute">× max</span>
+        <label class="mute" title="show the support overlays (yours in cyan, a trial's own in yellow)"><input type="checkbox" id="supshow" checked onchange="supVisible()"> show</label>
         <span class="mute" id="rsupinfo"></span></div></div>
     </div></div>
     <div class="card tcard"><div class="rhit" id="rhit" title="the hit on display: its fluence and delay (the case), its group and its label"></div><h3>New trial</h3>
       <div class="params" id="rparams"></div>
       <div class="row" style="margin-top:8px"><button class="b p" onclick="runRefine()">Run trial</button><span class="mute" id="rstat"></span></div>
-      <div class="mute" style="margin-top:8px;font-size:11px" title="trials run one at a time, in the order you started them (any hit); a waiting trial can be cancelled (✕), a running one not; click a row to open its hit">trials: one at a time, in order</div>
+      <div class="mute" style="margin-top:8px;font-size:11px" title="trials run one at a time, in the order you started them (any hit); a waiting trial can be cancelled (✕), a running one cannot; click a row to open its hit">trials: one at a time, in order</div>
       <div id="rjobs" class="rjobs"></div></div>
   </div>
   <div class="card"><div class="row"><h3 style="margin:0">Results</h3><span class="mute">click one to show it above; every trial stays (with its parameters) until you remove it</span>
-    <button class="b sm danger" onclick="deleteTrial(null)">remove all trials of this hit</button></div>
+    <button class="b sm danger" onclick="deleteTrial(null)">Remove all trials of this hit</button></div>
     <div class="strip" id="rtrials"></div>
     <div id="rdetail" style="margin-top:6px"></div>
   </div>
   <div class="card"><div class="row"><h3 style="margin:0">Save the ticked hits</h3>
-    <span class="mute">metadata, raw / template / subtracted patterns, masks, support, model images, every trial with its parameters, fitted and unfitted metrics; floats in FP32</span></div>
+    <span class="mute">metadata, raw / template / subtracted patterns, masks, support, the final and k2rNN images, every trial with its parameters, fitted and unfitted metrics; floats in FP32</span></div>
     <div class="row" style="margin-top:6px">
       <label>format <select id="xfmt"><option value="h5">HDF5 (.h5)</option><option value="mat">MATLAB (.mat)</option><option value="npz">NumPy (.npz)</option><option value="pt">PyTorch (.pt)</option></select></label>
-      <label>files <select id="xmode" onchange="$('xnamebox').style.display=this.value==='single'?'':'none'"><option value="per_shot">one per hit (series_run_shot)</option><option value="single">all in one file</option></select></label>
+      <label>files <select id="xmode" onchange="$('xnamebox').style.display=this.value==='single'?'':'none'"><option value="per_shot">one file per hit (e.g. Au_run00012_shot00345)</option><option value="single">one file for all hits</option></select></label>
       <span id="xnamebox" style="display:none"><label>file name <input id="xname" value="refine_export" size="16"></label></span>
       <label>directory <input id="xdir" size="40"></label><button class="b sm" onclick="openBrowser('dir', 'xdir')">Browse…</button>
       <button class="b p" onclick="exportShots()">Save</button></div>
@@ -189,7 +189,8 @@
 <!-- ============ Delay tree ============ -->
 <section id="tree">
   <div class="card row"><button class="b p" onclick="runStep('delay_tree')">Build the delay tree</button>
-    <span class="hint" title="From the labelled singles only: yours (Hits) and the reference label files (e.g. labels_viewer.csv after 'Use as reference labels' in the Run viewer; your labels take precedence), with your chosen final (refined) images. Settings: Pipeline › Configuration › Recommendations and delay tree. Click an image to open the hit in Hits.">ⓘ</span></div>
+    <span class="hint" title="A basic first overview of the labelled singles' shape, size and orientation per delay: it may not show what you are looking for, since scientific conclusions need an analysis tuned to the data. From the labelled singles only: yours (Hits) and the reference label files (e.g. labels_viewer.csv after 'Use as reference labels' in the Run viewer; your labels take precedence), with their final images (the refinement chosen in Refine, else the k2rNN output; a changed final counts once the tree is built again). Settings: Pipeline › Configuration › Recommendations and delay tree. Click a node to list its singles; click a single's image to open it in Hits.">ⓘ</span>
+    <span class="mute">a basic overview, not a finished analysis</span></div>
   <div id="treeview"></div>
 </section>
 <!-- ============ Run viewer ============ -->
@@ -201,21 +202,21 @@
     <div class="mute" id="vinfo2" style="flex-basis:100%"></div>
   </div>
   <div class="card row">
-    <label>centre <select id="vcmode" onchange="viewerShow()"><option value="config">configured (centre file)</option><option value="manual">manual</option><option value="auto">automatic (this run)</option></select></label>
+    <label>centre <select id="vcmode" onchange="viewerShow()"><option value="config">configured (centre file)</option><option value="manual">manual (row, col)</option><option value="auto">automatic (this run)</option></select></label>
     <label>row <input id="vrow" size="7" onchange="$('vcmode').value='manual';viewerShow()"></label>
     <label>col <input id="vcol" size="7" onchange="$('vcmode').value='manual';viewerShow()"></label>
-    <button class="b" onclick="autoCentre()">Auto-centre</button>
-    <label>binning <select id="vbin" onchange="viewerShow()"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
-    <button class="b p" onclick="viewerRecon(false)">Reconstruct this shot</button>
-    <button class="b" onclick="viewerRecon(true)">Reconstruct all shots</button>
+    <button class="b" onclick="autoCentre()" title="find the beam centre from the 5 brightest shots of the shown run (needs its raw frames) and use it for every run">Auto-centre</button>
+    <label>binning <select id="vbin" onchange="viewerShow()"><option value="1">1 × 1</option><option value="2" selected>2 × 2</option><option value="3">3 × 3</option><option value="4">4 × 4</option></select></label>
+    <button class="b p" onclick="viewerRecon(false)" title="k2rNN on the shown shot at the centre and binning above, with its fitted ⟨D⟩q / ⟨RF⟩q (no background subtracted, unlike step 6)">Reconstruct this shot</button>
+    <button class="b" onclick="viewerRecon(true)" title="every shot of the chosen runs, as Reconstruct this shot (may take a while)">Reconstruct all shots</button>
     <span class="mute" id="vinfo"></span>
   </div>
   <div class="card row"><span class="mute">label the shown shot (run viewer labels, <span id="vlabfile"></span>):</span>
     <button class="b labbtn" id="vS" onclick="viewerLabel(1)">Single <span class="kbd">S</span></button>
     <button class="b labbtn" id="vN" onclick="viewerLabel(0)">Multiple <span class="kbd">M</span></button>
-    <button class="b labbtn" id="vX" onclick="viewerLabel(-1)" title="not a hit (background only): used for the background templates of step 5; Single and Multiple shots are always hits">Non-hit <span class="kbd">H</span></button>
+    <button class="b labbtn" id="vX" onclick="viewerLabel(-1)" title="not a hit (background only): always in step 5's background pool, never a hit; Single and Multiple shots are always hits">Non-hit <span class="kbd">H</span></button>
     <button class="b" onclick="viewerLabel(null)">Clear <span class="kbd">C</span></button>
-    <button class="b sm" id="vuselab" onclick="useViewerLabels()" title="add labels_viewer.csv to the reference label files of the configuration: the delay tree and the queue then take its singles (your Hits labels take precedence)">Use as reference labels</button>
+    <button class="b sm" id="vuselab" onclick="useViewerLabels()" title="add labels_viewer.csv to the reference label files of the configuration: the recommendations, the delay tree and the labelled selections of Hits and + Add hits then use its labels (your Hits labels take precedence; step 5 uses them already)">Use as reference labels</button>
     <span class="mute" id="vlab"></span><span class="mute"><span class="kbd">←</span><span class="kbd">→</span> previous / next shot</span></div>
   <div class="card" style="padding:8px"><div class="cols c-viewer">
     <div class="rcol" style="min-width:0;position:relative"><div id="iv_vframe"></div><div id="vframebtn" class="ovbtn" style="display:none"></div></div><div class="rcol" style="min-width:0"><div id="iv_vcrop"></div></div>

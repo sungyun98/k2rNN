@@ -118,6 +118,19 @@ function percentile(arr, ps, positiveOnly) {
   return ps.map(p => v[Math.min(v.length - 1, Math.max(0, Math.round(p / 100 * (v.length - 1))))]);
 }
 
+function niceLin(a, b, n = 6) {  // about n round values in [a, b]
+  const span = b - a; if (!(span > 0)) return [a];
+  const st = 10 ** Math.floor(Math.log10(span / n)), m = [1, 2, 5, 10].find(x => span / (x * st) <= n) * st, out = [];
+  for (let v = Math.ceil(a / m) * m; v <= b + 1e-9 * span; v += m) out.push(+v.toPrecision(12));
+  return out;
+}
+function niceLog(a, b) {  // decades in [a, b] (log10 units); with 1, 2, 5 when they are few
+  const out = []; for (let d = Math.ceil(a); d <= Math.floor(b); d++) out.push(d);
+  if (out.length < 3) for (let d = Math.floor(a); d <= Math.ceil(b); d++) for (const k of [2, 5]) { const u = d + Math.log10(k); if (u > a && u < b) out.push(u); }
+  return out.sort((x, y) => x - y);
+}
+function fmtNum(v) { const a = Math.abs(v); return a === 0 ? '0' : a >= 1e4 || a < 1e-2 ? v.toExponential(0) : +v.toPrecision(3) + ''; }
+
 class ImageView {
   constructor(el, opts = {}) {
     this.el = el; this.opts = opts; this.listeners = {};
@@ -130,11 +143,13 @@ class ImageView {
     el.innerHTML = `<div class="iv-bar"><b class="iv-title"></b>
       <select class="iv-cmap"></select><label title="invert the colour map"><input type="checkbox" class="iv-inv"> invert</label><label><input type="checkbox" class="iv-log"> log</label>
       <label>min <input class="iv-vmin" size="7"></label><label>max <input class="iv-vmax" size="7"></label>
-      <button class="b sm iv-auto" title="range from the 0.5 and 99.7 percentiles">auto</button>
+      <button class="b sm iv-auto" title="range from the data: the 0.5 and 99.7 percentiles (log scale: 5 and 99.9 of the positive values, at most 4 decades; residuals: ± the largest value)">auto</button>
       <button class="b sm iv-fit" title="fit the image to the view">fit</button>
       <canvas class="iv-cbar" width="90" height="10"></canvas><span class="iv-read"></span></div>
       <div class="iv-tools" style="display:none"></div>
-      <div class="iv-wrap"><canvas class="iv-c"></canvas></div>`;
+      <div class="iv-body"><div class="iv-wrap"><canvas class="iv-c"></canvas>
+        <button class="b sm iv-maxb" title="expand this view to the window, with a colour bar to drag the range (back: ✕ close)">⤢</button></div>
+        <div class="iv-cbx" title="drag the top or bottom handle: max / min; drag between them: shift the range; double-click: auto"><canvas class="iv-cbv"></canvas></div></div>`;
     this.$ = (c) => el.querySelector(c);
     this.canvas = this.$('.iv-c'); this.ctx = this.canvas.getContext('2d');
     this.$('.iv-title').textContent = opts.title || '';
@@ -151,6 +166,8 @@ class ImageView {
     this.$('.iv-vmax').onchange = (e) => { this.vmax = +e.target.value; if (this.symmetric) { this.vmin = -this.vmax; this.$('.iv-vmin').value = +this.vmin.toPrecision(3); } this.userRange = true; this.render(); };  // residuals stay balanced
     this.$('.iv-auto').onclick = () => { this.userRange = false; this.autoRange(); this.render(); };
     this.$('.iv-fit').onclick = () => { this.fit(); this.draw(); this.emit('transform'); };
+    this.$('.iv-maxb').onclick = () => this.toggleMax();
+    this.bindCbar();
     this.off = document.createElement('canvas'); this.ovc = document.createElement('canvas');
     this.bindMouse();
     new ResizeObserver(() => { this.resize(); }).observe(this.$('.iv-wrap'));
@@ -165,7 +182,7 @@ class ImageView {
 
   setData(arr, w, h, o = {}) {  // o.ds: the data are a ds x ds downsampled preview (shown at the full size)
     const ds = o.ds || 1, same = this.W === w * ds && this.H === h * ds;
-    this.data = arr; this.w = w; this.h = h; this.ds = ds; this.W = w * ds; this.H = h * ds;
+    this.data = arr; this.w = w; this.h = h; this.ds = ds; this.W = w * ds; this.H = h * ds; this.hist = null;
     this.off.width = w; this.off.height = h; this.ovc.width = w; this.ovc.height = h;
     if (!this.userRange || !same) this.autoRange();
     if (!o.keepView || !same || !this.fitted) this.fit();
@@ -206,6 +223,7 @@ class ImageView {
     for (let x = 0; x < 90; x++) { const k = Math.round(x / 89 * 255) * 3; for (let y = 0; y < 10; y++) { const j = 4 * (y * 90 + x); cbi.data[j] = lut[k]; cbi.data[j + 1] = lut[k + 1]; cbi.data[j + 2] = lut[k + 2]; cbi.data[j + 3] = 255; } }
     cb.putImageData(cbi, 0, 0);
     this.renderOverlays();
+    this.drawCbar();
   }
   renderCPU(lut, a, sc, lg, n) {  // the fallback without WebGL
     const img = this.off.getContext('2d').createImageData(this.w, this.h), px = img.data;
@@ -321,8 +339,12 @@ class ImageView {
       }
     });
     window.addEventListener('keydown', (e) => {
-      if (!this.el.matches(':hover')) return;
-      if (e.key === 'Escape') { this.poly = []; this.draw(); }
+      if (!this.el.matches(':hover') && !this.maxed) return;  // (an expanded view takes its keys anywhere)
+      // Backspace removes the last vertex of a polygon being drawn (not Esc: it also ends a browser's full screen); no
+      // key closes the expanded view: only its ✕ close button
+      if (e.key === 'Backspace' && this.poly.length && !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+        this.poly.pop(); this.draw(); e.preventDefault();
+      }
       if (e.key === 'Enter' && this.poly.length >= 3) this.closePoly();
       if ((e.ctrlKey || e.metaKey) && e.key === 'z') { this.doUndo(); e.preventDefault(); }
     });
@@ -333,7 +355,7 @@ class ImageView {
     t.innerHTML = (names.length > 1 ? `edit <select class="iv-target">${names.map(n => `<option value="${n.name}">${n.label}</option>`).join('')}</select>` : `<b>edit ${names[0].label}:</b>`) + `
       <span class="seg">${[['pan', 'pan / zoom'], ['brush+', 'brush +'], ['brush-', 'brush −'], ['poly+', 'polygon +'], ['poly-', 'polygon −'], ['contour', 'contour']]
         .map(([k, l]) => `<button class="b sm iv-tool" data-t="${k}">${l}</button>`).join('')}</span>
-      <label>size <input type="range" class="iv-bs" min="0.5" max="12" step="0.5" value="${this.brush}"></label>
+      <label>brush size <input type="range" class="iv-bs" min="0.5" max="12" step="0.5" value="${this.brush}"></label>
       <button class="b sm iv-apply" style="display:none">apply contour</button><button class="b sm iv-undo">undo</button>
       <span class="seg" title="expand or shrink the whole region (its contour) by this many pixels"><button class="b sm iv-grow">grow</button><button class="b sm iv-shrink">shrink</button>
       <span class="mute">by</span><input class="iv-mr" value="1" style="width:34px"><span class="mute">px</span></span>
@@ -351,8 +373,8 @@ class ImageView {
   setTool(t) {
     this.tool = t; this.poly = [];
     this.el.querySelectorAll('.iv-tool').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-    const hints = {pan: 'drag to pan, wheel to zoom', 'brush+': 'paint to add pixels (right-drag pans)', 'brush-': 'paint to remove pixels',
-      'poly+': 'click the vertices, double-click / Enter to add the polygon, Esc cancels', 'poly-': 'click the vertices, double-click / Enter to remove the polygon',
+    const hints = {pan: 'drag to pan, wheel to zoom', 'brush+': 'paint to add pixels (right-drag pans)', 'brush-': 'paint to remove pixels (right-drag pans)',
+      'poly+': 'click the vertices, double-click / Enter to add the polygon, Backspace removes the last vertex', 'poly-': 'click the vertices, double-click / Enter to remove the polygon, Backspace removes the last vertex',
       contour: 'drag the vertices; double-click an edge to insert a vertex; then "apply contour"'};
     const h = this.$('.iv-hint'); if (h) h.textContent = hints[t] || '';
     const ap = this.$('.iv-apply'); if (ap) ap.style.display = t === 'contour' ? '' : 'none';
@@ -405,8 +427,97 @@ class ImageView {
     m.set(out); this.renderOverlays(); this.emit('edit', this.target);
     if (this.tool === 'contour') this.loadContours();
   }
+  // ---- the expanded view: this view over the window (the same view: its edits, tools and undo stay), with a colour
+  // bar of value ticks and the data's histogram, to drag the range; the zoom keeps the point at the centre
+  toggleMax(on = !this.maxed) {
+    if (on === !!this.maxed) return;
+    const wrap = this.$('.iv-wrap'), cw = this.canvas.width, ch = this.canvas.height;
+    const cx = (cw / 2 - this.ox) / this.s, cy = (ch / 2 - this.oy) / this.s, m0 = Math.min(cw, ch);
+    if (on) { this._h = wrap.style.height; wrap.style.height = ''; } else wrap.style.height = this._h || '';
+    this.maxed = on; this.el.classList.toggle('iv-max', on); document.body.classList.toggle('iv-maxed', on);
+    const b = this.$('.iv-maxb'); b.textContent = on ? '✕ close' : '⤢'; b.classList.toggle('on', on);
+    b.title = on ? 'back to the normal size' : 'expand this view to the window, with a colour bar to drag the range (back: ✕ close)';
+    this.resize();
+    if (this.moved && this.w) {  // zoomed / panned: the same point at the centre, the zoom scaled with the view
+      const k = Math.min(this.canvas.width, this.canvas.height) / Math.max(1, m0);
+      this.s *= k; this.ox = this.canvas.width / 2 - cx * this.s; this.oy = this.canvas.height / 2 - cy * this.s; this.draw();
+    }
+    this.drawCbar();
+    if (!on) this.emit('transform');  // a linked view follows again
+  }
+  cbAxis() {  // the colour bar's axis: the data's range in display units (log10 on a log scale; residuals ± max)
+    if (!this.data) return null;
+    const f = (x) => (this.log ? Math.log10(Math.max(x, 1e-12)) : x);
+    if (!this.hist) {
+      let lo = Infinity, hi = -Infinity;
+      for (const x of this.data) if (Number.isFinite(x) && (!this.log || x > 0)) { if (x < lo) lo = x; if (x > hi) hi = x; }
+      if (!(hi > lo)) { lo = this.log ? 1e-3 : 0; hi = this.log ? 1 : 1; }
+      if (this.symmetric) { const m = Math.max(Math.abs(lo), Math.abs(hi)); lo = -m; hi = m; }
+      const a = f(lo), z = f(hi), n = 120, cnt = new Float64Array(n), step = Math.max(1, Math.floor(this.data.length / 200000));
+      for (let i = 0; i < this.data.length; i += step) {
+        const x = this.data[i]; if (!Number.isFinite(x) || (this.log && x <= 0)) continue;
+        cnt[Math.max(0, Math.min(n - 1, Math.floor((f(x) - a) / ((z - a) || 1) * n)))]++;
+      }
+      this.hist = {a, z, cnt: cnt.map(c => Math.log1p(c)), log: this.log};
+    }
+    if (this.hist.log !== this.log) { this.hist = null; return this.cbAxis(); }
+    const a = Math.min(this.hist.a, f(this.vmin)), z = Math.max(this.hist.z, f(this.vmax));
+    return {a, z, f, inv: (u) => (this.log ? 10 ** u : u)};
+  }
+  drawCbar() {
+    if (!this.maxed) return;
+    const cv = this.$('.iv-cbv'), box = this.$('.iv-cbx').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = Math.max(10, Math.round(box.width * dpr)); cv.height = Math.max(10, Math.round(box.height * dpr));
+    cv.style.width = box.width + 'px'; cv.style.height = box.height + 'px';
+    const c = cv.getContext('2d'), W = cv.width, H = cv.height, ax = this.cbAxis(); c.clearRect(0, 0, W, H);
+    if (!ax || !this.lut) return;
+    const pad = 12 * dpr, x0 = 6 * dpr, bw = 22 * dpr, yOf = (u) => H - pad - (u - ax.a) / ((ax.z - ax.a) || 1) * (H - 2 * pad);
+    const u0 = ax.f(this.vmin), u1 = ax.f(this.vmax), y0 = yOf(u0), y1 = yOf(u1), lut = this.lut;
+    for (let y = Math.floor(pad); y <= H - pad; y++) {  // the colours: the map between the handles, its ends beyond them
+      const t = Math.max(0, Math.min(1, (y0 - y) / ((y0 - y1) || 1))), k = Math.round(t * 255) * 3;
+      c.fillStyle = `rgb(${lut[k]},${lut[k + 1]},${lut[k + 2]})`; c.fillRect(x0, y, bw, 1.5);
+    }
+    if (this.hist) {  // the data's histogram (log counts) beside the bar
+      const n = this.hist.cnt.length, mx = Math.max(...this.hist.cnt) || 1; c.fillStyle = 'rgba(100,116,139,.55)';
+      for (let i = 0; i < n; i++) {
+        const ua = this.hist.a + (this.hist.z - this.hist.a) * i / n, ub = this.hist.a + (this.hist.z - this.hist.a) * (i + 1) / n;
+        const ya = yOf(ua), yb = yOf(ub); c.fillRect(x0 + bw + 2 * dpr, yb, (this.hist.cnt[i] / mx) * 26 * dpr, Math.max(1, ya - yb));
+      }
+    }
+    c.strokeStyle = '#0f172a'; c.lineWidth = 2 * dpr;  // the handles
+    for (const y of [y0, y1]) { c.beginPath(); c.moveTo(x0 - 4 * dpr, y); c.lineTo(x0 + bw + 30 * dpr, y); c.stroke(); }
+    c.fillStyle = '#334155'; c.font = `${11 * dpr}px sans-serif`; c.textBaseline = 'middle';  // the ticks
+    const ticks = this.log ? niceLog(ax.a, ax.z) : niceLin(ax.a, ax.z), tx = x0 + bw + 32 * dpr;
+    for (const u of ticks) { const y = yOf(u); c.fillRect(x0 + bw, y, 4 * dpr, 1 * dpr); c.fillText(this.log ? fmtNum(10 ** u) : fmtNum(u), tx, y); }
+    this._cb = {yOf, ax, pad, H, dpr};
+  }
+  bindCbar() {
+    const cv = this.$('.iv-cbv'); let drag = null;
+    const uAt = (e) => { const r = cv.getBoundingClientRect(), b = this._cb; const y = (e.clientY - r.top) * b.dpr;
+      return b.ax.a + (b.H - b.pad - y) / ((b.H - 2 * b.pad) || 1) * (b.ax.z - b.ax.a); };
+    const set = (u0, u1) => {
+      const ax = this._cb.ax; if (!(u1 > u0)) return;
+      this.vmin = ax.inv(u0); this.vmax = ax.inv(u1);
+      if (this.symmetric) { const m = Math.max(Math.abs(this.vmin), Math.abs(this.vmax)); this.vmin = -m; this.vmax = m; }
+      this.userRange = true; this.$('.iv-vmin').value = +this.vmin.toPrecision(3); this.$('.iv-vmax').value = +this.vmax.toPrecision(3); this.render();
+    };
+    cv.addEventListener('mousedown', (e) => {
+      if (!this._cb) return; e.preventDefault();
+      const u = uAt(e), ax = this._cb.ax, u0 = ax.f(this.vmin), u1 = ax.f(this.vmax), tol = (ax.z - ax.a) * 0.03;
+      drag = {kind: Math.abs(u - u1) < tol ? 'max' : Math.abs(u - u0) < tol ? 'min' : u > u0 && u < u1 ? 'shift' : u >= u1 ? 'max' : 'min', u, u0, u1};
+      if (drag.kind === 'max' && Math.abs(u - u1) >= tol) set(u0, u); else if (drag.kind === 'min' && Math.abs(u - u0) >= tol) set(u, u1);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!drag) return; const u = uAt(e), d = u - drag.u;
+      if (drag.kind === 'max') set(this._cb.ax.f(this.vmin), Math.max(u, this._cb.ax.f(this.vmin) + 1e-9));
+      else if (drag.kind === 'min') set(Math.min(u, this._cb.ax.f(this.vmax) - 1e-9), this._cb.ax.f(this.vmax));
+      else set(drag.u0 + d, drag.u1 + d);
+    });
+    window.addEventListener('mouseup', () => { drag = null; });
+    cv.addEventListener('dblclick', () => { this.userRange = false; this.autoRange(); this.render(); });
+  }
   copyView(o) {  // the same zoom / pan as another view of the same size (linked views)
-    if (!this.W || this.W !== o.W || this.H !== o.H) return;
+    if (!this.W || this.W !== o.W || this.H !== o.H || this.maxed || o.maxed) return;
     const k = this.canvas.width / Math.max(1, o.canvas.width);
     this.s = o.s * k; this.ox = o.ox * k; this.oy = o.oy * k; this.moved = o.moved; this.draw();
   }

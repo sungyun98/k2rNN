@@ -172,6 +172,10 @@ def test_natural_order_and_label_sets(tmp_path, monkeypatch):
     keys = ["Au_10|2|1", "Au_2|10|0", "Au_2|9|11", "Au_2|9|2", "au_1|1|0"]
     want = ["au_1|1|0", "Au_2|9|2", "Au_2|9|11", "Au_2|10|0", "Au_10|2|1"]
     assert app.hit_key_order(keys) == want
+    names = ["261212_AuSph1", "261212_AuSph10", "261212_AuSph2", "261212_AuSph", "261212_AuSph_1"]
+    want = ["261212_AuSph", "261212_AuSph1", "261212_AuSph2", "261212_AuSph10", "261212_AuSph_1"]
+    assert sorted(names, key=app.natural_key) == want  # the GUI lists too (app.js NAT)
+    assert app.natural_key("Au²_1") == ["au²_", 1, ""]  # only ASCII digits are numbers
     user, ref = tmp_path / "labels_user.csv", tmp_path / "labels_ref.csv"
     user.write_text("series,run,shot,label\na,1,1,Single\na,1,2,Multiple\na,1,3,Non-hit\n")
     ref.write_text(

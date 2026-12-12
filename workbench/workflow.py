@@ -52,7 +52,7 @@ IO = {"s1_index": ({"logs"}, {"index"}), "s2a_calibrate": ({"index"}, {"calib"})
 WHY = {  # signature parts -> the reason shown
     "run_logs": "the run logs changed",
     "log_cols": "the run-log columns changed",
-    "filter": "the series filter changed",
+    "filter": "the prefixes to include changed",
     "raw": "the raw data directories changed",
     "detector": "the detector code changed",
     "calibration": "the detector calibration (step 2a) changed",
@@ -63,8 +63,8 @@ WHY = {  # signature parts -> the reason shown
     "cache_dir": "the cache directory changed",
     "gain": "the gain of step 4 changed (step 4 ran in full)",
     "binning": "the binning changed",
-    "model": "the model changed",
-    "labels5": "the labels that step 5 uses changed (Non-hit labels, hit labels on its non-hits, or White / Dark run "
+    "model": "the k2rNN checkpoint changed",
+    "labels5": "the labels that step 5 uses changed (Non-hit labels, Single / Multiple labels on its non-hits, or White / Dark run "
     "labels)",
     "encoder": "the vision encoder changed",
     "recon": "the reconstructions changed (step 6)",
@@ -79,6 +79,7 @@ WHY = {  # signature parts -> the reason shown
     "tree": "the delay-tree settings changed",
     "excess_sigma": "the no-excess threshold changed",
     "method5": "the step-5 method changed",
+    "keep": "the kept / excluded groups changed (Groups tab)",
 }
 # the upstream steps whose new result can change a step's result (for "after"): a new index (step 1) changes the cache's
 # runs, the conditions (7a, the tree), not the calibration or the centre
@@ -598,10 +599,10 @@ def status(cfg, H, running=()) -> dict:
                 add, chg, rem, n = ch
                 if add or chg or rem:
                     s["state"] = "update"
-                    s["reasons"].append(", ".join(x for x in (f"{len(add)} runs new" if add else "", f"{len(chg)} changed"
-                                                              if chg else "", f"{len(rem)} removed" if rem else "") if x)
-                                        + {"s4_photons": " in the cache", "s5_hits": " in step 4",
-                                           "s6_reconstruct": " in step 5"}[step])  # fmt: skip
+                    s["reasons"].append({"s4_photons": "runs in the cache: ", "s5_hits": "runs of step 4: ",
+                                         "s6_reconstruct": "runs of step 5: "}[step]
+                                        + ", ".join(x for x in (f"{len(add)} new" if add else "", f"{len(chg)} changed"
+                                                                if chg else "", f"{len(rem)} removed" if rem else "") if x))  # fmt: skip
                     s["mode"] = (
                         "full"
                         if len(add) + len(chg) + len(rem) > 0.5 * max(n, 1)
@@ -623,7 +624,9 @@ def status(cfg, H, running=()) -> dict:
     if st["recommend"]["state"] in ("run", "outdated", "update", "optional") and not H.labels_both(
         cfg
     ):
-        st["recommend"]["blocked_by"] = "label hits of both kinds (single and multiple) first"
+        st["recommend"]["blocked_by"] = (
+            "label hits of both kinds first (Single and Multiple; yours or in the reference label files)"
+        )
     if st["delay_tree"]["state"] in (
         "run",
         "outdated",
@@ -765,13 +768,14 @@ def inventory(cfg, H) -> list:
         for g in sorted(os.listdir(gdir)) if os.path.isdir(gdir) else []:
             gd = os.path.join(gdir, g)
             it += [item(f"proc:{P}:group:{g}", f"grouping '{g}' (with its names and per-case groups)", [gd], "7a"),
-                   item(f"proc:{P}:names:{g}", f"grouping '{g}': the group names written in the assistant (names.json, cases_names.json, panels/)",
-                        [f"{gd}/names.json", f"{gd}/cases_names.json", f"{gd}/panels"], "VLM"),
+                   item(f"proc:{P}:names:{g}", f"grouping '{g}': the group names from the assistant (names.json, cases_names.json, panels/)",
+                        [f"{gd}/names.json", f"{gd}/cases_names.json", f"{gd}/panels"], "assistant",
+                        note="made again only when you ask the assistant (Name groups)"),
                    item(f"proc:{P}:cases:{g}", f"grouping '{g}': the per-case groups (cases_*, cases/)",
                         [f"{gd}/cases_groups.csv", f"{gd}/cases_summary.json", f"{gd}/cases"], "7b")]  # fmt: skip
         it += [item(f"proc:{P}:recommend", "recommendations (recommend/)", [f"{pd}/recommend"], "+"),
-               item(f"proc:{P}:tree", "delay tree and the VLM's comments (delay_tree/)", [f"{pd}/delay_tree"], "+",
-                    note="the VLM comments are made again only on request"),
+               item(f"proc:{P}:tree", "delay tree and the assistant's comments (delay_tree/)", [f"{pd}/delay_tree"], "+",
+                    note="the assistant's comments are made again only on request"),
                item(f"proc:{P}:leftovers", "unfinished files (.tmp, .recon_part_*)",
                     glob.glob(f"{pd}/*.tmp*") + glob.glob(f"{pd}/.recon_part*"), "", "temp"),
                item(f"proc:{P}:refine", "refinement trials and chosen final images (Refine tab)",
@@ -800,16 +804,16 @@ def inventory(cfg, H) -> list:
     )
     S = H.STATE
     cat(f"GUI state: {S}", [
-        item("gui:exports", "exports/: the saved hits (Refine tab)", [f"{S}/exports"], "", "user", "your exported files"),
+        item("gui:exports", "exports/: the exported hits (Refine tab)", [f"{S}/exports"], "", "user", "your exported files"),
         item("gui:tree_reps", "tree_reps.json: your chosen delay-tree node images", [f"{S}/tree_reps.json"], "", "user"),
         item("gui:tmp", "keep.json, singles.csv, finals.npz, labels_recommend.csv: inputs of the + steps",
              [f"{S}/{n}" for n in ("keep.json", "singles.csv", "finals.npz", "labels_recommend.csv")], "+", "temp",
              "written again when a + step starts"),
-        item("gui:project", "project.json: the configuration and your group selection", [H.PROJECT], "", "input",
+        item("gui:project", "project.json: the configuration, your group selection and the Refine queue", [H.PROJECT], "", "input",
              "the configuration (not deletable here)"),
     ])  # fmt: skip
     logs = sorted(glob.glob(os.path.join(H.LOGS, "*.log")))
-    cat(f"Job logs: {H.LOGS}", [item("logs:finished", f"the logs of the finished jobs ({len(logs)} files)",
+    cat(f"Job logs: {H.LOGS}", [item("logs:finished", "the logs of the finished jobs",
                                      [f for f in logs if f not in H.running_logs()], "", "temp")])  # fmt: skip
     known = {"index.csv", "index_problems.json", "calibration.json", "beam_centre.json", "workbench_steps.json", "photon_stats", "processing",
              os.path.basename(C) if os.path.dirname(os.path.abspath(C)) == os.path.abspath(D) else "",

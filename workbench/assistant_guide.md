@@ -68,12 +68,12 @@ understand what they see.
   sigma (a strong blur) can also stand for bandwidth or motion blur.
 - Hits and non-hits: a "hit" contains scattering from a particle; a "single" contains exactly one particle; the label
   "Multiple" covers the other hits (multiple particles, clusters, fragments or streaks).
-- Pump-probe: an optical laser pulse (pump) excites the particles, the X-ray pulse (probe) follows after a delay.
-  Pump fluence and delay come from the run log (the fluence in the log's unit, the delay in ps). Unpumped shots
-  (fluence 0, "intact") are the reference of the intact particles; pumped shots at delays <= 0 ("≤0") come before or
-  as the pump arrives. Laser heating can make particles expand, melt, reshape (e.g. rods towards spheres) or
-  fragment, depending on the fluence and possibly on the orientation relative to the laser polarisation; nearby
-  delays should look similar (gradual change).
+- Pump-probe: an optical laser pulse (pump) excites the particles, the X-ray pulse (probe) follows after a delay. Pump
+  fluence and delay come from the run log (each in the log's unit; a delay without a unit in its column name is taken
+  as ps). Unpumped shots (fluence 0, "intact") are the reference of the intact particles; pumped shots at delays <= 0
+  ("≤0") come before or as the pump arrives. Laser heating can make particles expand, melt, reshape (e.g. rods towards
+  spheres) or fragment, depending on the fluence and possibly on the orientation relative to the laser polarisation;
+  nearby delays should look similar (gradual change).
 
 ## Background: phase retrieval algorithms
 
@@ -83,8 +83,9 @@ understand what they see.
 - HIO (hybrid input-output, Fienup): outside the support the density is pushed away with a feedback factor beta (about
   0.9); escapes local minima.
 - RAAR (relaxed averaged alternating reflections, Luke): a relaxed reflector scheme with parameter beta; robust with
-  noise. HIO / RAAR parameters in Refine: beta (0.9, or a schedule), "beta evolves" (constant by default; else towards
-  the final beta), "boundary push" (0.1: over the final 10 % of the iterations beta falls linearly from 1 to 0).
+  noise. HIO / RAAR parameters in Refine: beta (0.9, or a schedule), "beta evolves" (constant by default; else
+  linearly or in a smooth early rise towards the final beta, with a single beta row), "boundary push" (0.1: over the
+  final 10 % of the iterations beta falls linearly from 1 to 0).
 - GPS (generalized proximal smoothing, Pham et al.): a primal-dual scheme with Moreau-Yosida regularised constraints,
   smoothing in real space (GPS-R) or Fourier space (GPS-F); parameters: sigma (relaxation of the magnitude constraint;
   default 0.1 from the start and 1 from 40 % of the iterations), t and s (step sizes, 1 and 0.9), filter stages (5).
@@ -99,10 +100,11 @@ understand what they see.
   lowest internal error; a trial's object is the best seed's or a combination (mean, geometric mean, rank-1
   approximation) of the best N, aligned for shift and twin.
 - Error metrics: internal R (amplitude R-factor sum|a - a0| / sum a0 over the measured bins), NLL (Poisson negative
-  log-likelihood), or the fitted ⟨RF⟩q / ⟨D⟩q (the iterate fitted every few iterations). For sparse XFEL patterns an
-  internal R near 1 is common because of shot noise, even for a good reconstruction; it says little about quality and
-  is not the fitted ⟨RF⟩q. Compare results with the fitted ⟨D⟩q / ⟨RF⟩q, which treat the noise and the background
-  properly and are on the same footing as the k2rNN output (lower is better).
+  log-likelihood), or the fitted ⟨RF⟩q / ⟨D⟩q (the run uses R; its iterate is sampled every few iterations and fitted
+  after the run). For sparse XFEL patterns an internal R near 1 is common because of shot noise, even for a good
+  reconstruction; it says little about quality and is not the fitted ⟨RF⟩q. Compare results with the fitted ⟨D⟩q /
+  ⟨RF⟩q, which treat the noise and the background properly and are on the same footing as the k2rNN output (lower is
+  better).
 - Common problems: twin mixing (stripes, a doubled object), a too large support (noise around the object, blurry
   edges), a too small support (truncated object), stagnation (try RAAR or GPS, more starts, a better support), missing
   low q (unconstrained overall shape; the model helps here), a wrong beam centre (asymmetric artefacts).
@@ -183,7 +185,7 @@ All of them write into one processing: <data directory>/processing/<Processing n
    window of the run and its nearest runs in time; the template is the scale-weighted mean (regularised) of the
    window's background pool; every shot outside the pool is a hit. "Step 5 method" (each choice with a tooltip):
    - "⟨D⟩q + structure tests" (default): a shot joins the pool only if it passes four tests against the template:
-     ⟨D⟩q (shell-averaged Poisson deviance), the speckle correlation (fine fringes, thin streaks), the radial-profile
+     ⟨D⟩q (shell-averaged Poisson deviance), the speckle correlation (fine fringes and speckles), the radial-profile
      bump (rings and fringes against a running baseline of the radial profile, also of the first or higher order when
      the zeroth is behind the beamstop) and the angular streak (streaks, narrow lobes). The thresholds come from the
      cleanest shots of every window (never looser than the all-shot ⟨D⟩q threshold; the structure thresholds over
@@ -214,7 +216,7 @@ All of them write into one processing: <data directory>/processing/<Processing n
      5 x 5 neighbours, the bin left out; shells with >= 20 such bins); lower is better. Good value: the Poisson floor
      of a perfect model is ~0.27 at 3 photons per bin, 0.13 at 10, 0.07 at 30, so 0.15-0.3 is at the noise limit
      (good reconstructions); above ~0.5 poor fits such as streaks;
-   - "no excess photons": raw counts not above the run template -> a non-hit (group -2; "No-excess threshold
+   - "no excess photons": raw counts not above the run template -> group -2 (no excess photons; "No-excess threshold
      (sigma)"); "empty": the k2rNN output is zero (group -1);
    - outlier flags (information only): ⟨D⟩q far above the typical value at a similar photon count, or ⟨RF⟩q far above
      that of all hits (median + 3 MAD of the log values);
@@ -241,7 +243,8 @@ All of them write into one processing: <data directory>/processing/<Processing n
    used on Apply. Names are suggestions, for display only; the ⟨RF⟩q gap rule decides the default exclusion.
 +  Update the recommendations: a logistic-regression classifier on the embeddings ("Recommendation: pattern-embedding
    weight"), trained on the user's labels and the reference labels, gives p(single) for every hit but the empty and
-   no-excess ones (class-balanced; |p - 0.5| < 0.15 is marked "uncertain: worth a look"); needs labels of both kinds.
+   no-excess ones (class-balanced; |p - 0.5| < 0.15 is marked "uncertain: worth a look"); needs labelled singles and
+   multiples (yours or reference).
 +  Build the delay tree: see the Delay tree tab.
 
 ## Settings (Pipeline > Configuration; label = default: meaning)
@@ -249,26 +252,27 @@ All of them write into one processing: <data directory>/processing/<Processing n
 - Data: Data directory = ~/cdi_workbench (the steps' outputs; made when the first step runs; the file and folder
   browsers start in the home directory); Cache directory = <data>/cache (photon cache, labels_user.csv); Run viewer
   cache directory = <data>/viewer_cache; Raw data directories (read only; a run is taken from the first that has it);
-  Run logs (CSV) (read in turn); the four run-log columns, chosen from the run log's header: "Log column: series
-  (file-name prefix)" = Prefix, "Log column: run number" = Run #, "Log column: pump fluence" = Fluence (any unit;
-  0 = no pump), "Log column: delay" = Delay (in ps; a unit in parentheses is shown, e.g. "Delay (ps)"); Series to
-  include = empty (all runs; else the runs whose series contains one of these texts); Detector code = jf4m_palxfel_v3
-  (a Python file with the detector geometry and the raw-file layout; "Check" next to it; see "Typical workflows");
-  Reference label files (CSV) = none (earlier classifications; with your labels they train the recommendations and
-  decide which singles the delay tree uses; your labels take precedence on the same hit; between files the first
-  listed wins).
-- Steps 3a / 3b: Binning = 2 (1-4; 2 is always cached too); Saturation threshold = empty (no mask; pixels at or above
-  it are masked); Saturation unit = raw | photon.
-- Steps 5-7: Processing name (steps 5–7, +) = main; Step 5 method = "⟨D⟩q + structure tests" | "⟨D⟩q — pool
-  threshold" | "⟨D⟩q — all-shot threshold"; No-excess threshold (sigma) = 0; Largest group share (k_min) = 0.2; Most
-  groups (k_max) = 32; Pattern-embedding weight = empty (real space only; 0-1, e.g. 0.25); Pattern-embedding scaling
-  = z (z-score per feature) | l2z (L2 per hit, then z-score; step 7, the recommendations and the delay tree).
+  Run logs (CSV) (read in turn); the four run-log columns, chosen from the run log's header: "Log column: prefix
+  (series)" = Prefix, "Log column: run number" = Run #, "Log column: pump fluence" = Fluence (any unit;
+  0 = no pump), "Log column: delay" = Delay (any unit; a unit in parentheses in the column name is shown, e.g. "Delay
+  (fs)"; without one, ps); Prefixes to include = empty (all runs; else the runs whose prefix contains one of these
+  texts); Detector code = jf4m_palxfel_v3 (a Python file with the detector geometry and the raw-file layout; "Check"
+  next to it; see "Typical workflows"); Reference label files (CSV) = none (earlier labels: Single / Multiple /
+  Non-hit; used like your labels by step 5, the recommendations, the delay tree and the label selections of Hits /
+  Refine; your labels take precedence on the same hit; between files the first listed wins).
+- Steps 3a / 3b: Binning = 2 × 2 (1 × 1 to 4 × 4; 2 × 2 is always cached too); Saturation threshold = empty (no mask;
+  pixels at or above it are masked); Saturation unit = raw (detector units) | photons (values raw | photon).
+- Steps 5-7: Processing name (steps 5–7, +) = main; Step 5 method = "⟨D⟩q + structure tests" | "⟨D⟩q — pool threshold"
+  | "⟨D⟩q — all-shot threshold"; No-excess threshold (sigma) = 0; Largest group share (k_min) = 0.2; Most groups
+  (k_max) = 32; Pattern-embedding weight = empty (real space only; 0-1, e.g. 0.25); Pattern-embedding scaling = z
+  (z-score per feature) | l2z (L2-normalised per hit, then z-score; the pattern embedding only, where its weight is
+  above 0: step 7, the recommendations and the delay tree).
 - Advanced: Beam centre file (step 2b) = empty (<data>/beam_centre.json from step 2b); Grouping (step 7) = realspace
   (step 7a sets it).
 - Recommendations and delay tree (pattern-embedding weights as in step 7: 0 = real space only, 1 = pattern only,
   between = both, each embedding at unit total variance): Recommendation: pattern-embedding weight = 0.5; Tree:
   pattern-embedding weight = 0 (for the node medoids, the transport cost and the delay similarity; with a vision
-  encoder the tree recomputes the real-space embedding of refined finals as step 6 does, else they keep step 6's);
+  encoder the tree recomputes the real-space embedding of refined final images as step 6 does, else they keep step 6's);
   Tree: isotropic below aspect = 1.1; Tree: orientation sectors = auto (at most 3: the most sectors with, median over
   the delays, at least "Tree: auto sectors, singles per delay and sector" = 3 elongated singles per sector; also the
   polygon sectors) | 1-6; Tree: population baseline = intact | delays ≤ 0 | intact + delays ≤ 0; Tree: aspect cuts of
@@ -284,10 +288,10 @@ All of them write into one processing: <data directory>/processing/<Processing n
     GPUs, one step per GPU in the order started (a step waits for a free GPU: "waiting for a GPU"; with one GPU
     checked they run one at a time). Steps 5-6 and Refine trials with several seeds use every checked GPU that no
     long one-GPU step holds.
-  - VLM precision (assistant) = auto | fp32 | bf16 | fp16; VLM engine (assistant) = auto | vllm | transformers (for
-    questions, tree comments and group names; auto: vLLM where the vLLM Python is set and the first GPU has native
-    BF16, else transformers; vllm: a faster server process of its own on the first GPU, on the first two only when
-    one lacks the memory).
+  - VLM precision (assistant) = auto | FP32 | BF16 | FP16 (fallback, less accurate; values fp32 | bf16 | fp16); VLM
+    engine (assistant) = auto | vllm | transformers (for questions, tree comments and group names; auto: vLLM where
+    the vLLM Python is set and the first GPU has native BF16, else transformers; vllm: a faster server process of its
+    own on the first GPU, on the first two only when one lacks the memory).
   - A step that may use the VLM's GPU asks first: run alongside, unload the assistant and run, or cancel (the
     assistant is never unloaded without asking; the user loads it again afterwards).
 - Models (an empty field first takes its environment variable, CDI_WORKBENCH_MODEL, CDI_WORKBENCH_ENCODER,
@@ -306,7 +310,7 @@ All of them write into one processing: <data directory>/processing/<Processing n
 - Pipeline: the configuration (sections Data; Models; Steps 3a / 3b: photon cache; Steps 5-7; Advanced; Recommendations
   and delay tree; hover the (i) for help), Save / Revert; the numbered steps with their state and buttons ("Run the
   needed steps", "Files...", per step run / update the new data / all again / run again; 3b: "choose runs..."); jobs
-  (progress, ETA, log, stop, clear finished; a failed step shows its return code: open the log); resources (GPU load,
+  (progress, ETA, log, stop, clear finished; a failed step shows its exit code: open the log); resources (GPU load,
   memory, temperature, BF16 support, CPU, RAM, disk) with the resource settings (see Settings, Resources); and this
   assistant, which does every VLM task of the program:
   - "Load" / "Unload" at its top right (Unload frees its GPU memory); the prompt is active only while the VLM is
@@ -317,39 +321,47 @@ All of them write into one processing: <data directory>/processing/<Processing n
     answering, for questions on CDI methods or the experiment (minutes on GPUs without BF16; off by default; group
     names and tree comments never think).
   - "Stop" ends an answer, a comment or a naming (nothing of it is kept); "Clear chat" forgets the conversation.
+  - Each proposed action shows in words next to its Apply button (e.g. "set Binning = 3 × 3"; the exact action in
+    its tooltip); it runs only when the user clicks Apply.
 - Groups: per group the hits, median ⟨RF⟩q / ⟨D⟩q, photons, the VLM name and category and 100 hits ("examples": by
   default the 100 with the lowest fitted ⟨RF⟩q of the shown image, lowest first; or the most typical first; scroll;
   click one to open it in Hits, or the group number to open the group); the keep checkbox (excluded groups are greyed;
-  * marks the default exclusion); "Default exclusion" resets; a case filter (fluence, delay); "per-case grouping" shows
-  step 7b's groups of the chosen case (inspection only; keep / exclude acts on the full-data groups).
+  * marks the default exclusion); "Default exclusion" resets; a case filter (fluence, delay); "per-case groups (step
+  7b, optional)" shows step 7b's groups of the chosen case (inspection only; keep / exclude acts on the full-data
+  groups).
+- Image viewers (every tab): ⤢ at the image's top right expands the viewer to the browser window (the same
+  view: edits, tools and undo stay; Refine's mask and support edits work there too), with a colour bar of value
+  ticks and the data's histogram: drag its top / bottom handle for max / min, the band between them to shift the
+  range, double-click for auto; back with "✕ close" only (Backspace removes the last vertex of a polygon being drawn).
 - Hits: one hit at a time: the reconstruction (final image: a chosen refinement, else the k2rNN output; or the model
   output in either placement) and the pattern (background-subtracted, raw counts or the run template) in interactive
   viewers (colour map, invert, log, min / max, auto, fit, wheel zoom, drag to pan, pixel read-out; a quick preview
-  first, the full pattern after a moment); a strip of the hits of the chosen group or selection (all kept groups, all
-  hits, labelled hits yours + reference, labelled singles, labelled multiples, yours only, or one group) and case, in
-  an order (most uncertain first, likely singles first, likely multiples first, unlabelled first, fitted ⟨RF⟩q, name:
-  prefix, run, shot ascending with numbers as numbers, as stored); a filter line below (prefix / run / shot: each list
-  offers what the listed hits contain, ascending; "clear"); labels Single / Multiple / Non-hit / Clear (keys S, M (or
-  N), H, C; Non-hit = a background for step 5; S, M and H move on to the next hit; arrows move; your labels have solid
-  borders, reference labels dashed; a green bar under a thumbnail = p(single)); the recommendation (the recommended
-  button is highlighted; "Update recommendations" refits); "Send to Refine" (R) for the shown hit; tick boxes at the
-  top left of the thumbnails (key T ticks the shown hit; "all shown" / "none"; ticks stay across groups and filters)
-  and "Send the ticked to Refine" (in ascending order; clears the ticks). Below the strip: the labelled singles per
-  fluence and delay (a bar chart per fluence, a bar per delay: singles and multiples stacked, labelled / hits below;
-  yours and the reference labels, as the delay tree counts them).
+  first, the full pattern after a moment; ⤢ on every viewer: see Image viewers); a strip of the hits of the chosen
+  group or selection (all kept groups, all hits, labelled hits yours + reference or yours only, labelled singles,
+  labelled multiples, or one group) and case, in an order (most uncertain first, likely singles first, likely
+  multiples first, unlabelled first, lowest fitted ⟨RF⟩q first, name (prefix, run, shot ascending, numbers as numbers:
+  Au < Au2 < Au10 < Au_1), processing order); a filter line below (prefix / run / shot: each list offers what the
+  listed hits contain, ascending; "clear"); labels Single / Multiple / Non-hit / Clear (keys S, M (or N), H, C;
+  Non-hit = a background for step 5; S, M and H move on to the next hit; arrows move; your labels have solid borders,
+  reference labels dashed; a green bar under a thumbnail = p(single)); the recommendation (the recommended button is
+  highlighted; "Update recommendations" refits); "Send to Refine" (R) for the shown hit; tick boxes at the top left of
+  the thumbnails (key T ticks the shown hit; "all shown" / "none"; ticks stay across groups and filters) and "Send the
+  ticked to Refine" (in ascending order; clears the ticks). Below the strip: the labelled singles per fluence and
+  delay (a bar chart per fluence, a bar per delay: singles and multiples stacked, labelled / hits below; yours and the
+  reference labels, as the delay tree counts them).
 - Refine:
-  - Queue: hits sent from Hits, or "+ Add hits…" (a dialog: a selection or group as in Hits, a case, with or without
-    refinement trials; it counts the matches first; quick choices "labelled singles" and "every hit with trials";
-    added in ascending order); a filter (case, prefix, run, shot) shows part of the queue; trial counts and the final
-    choice per hit; tick all / none / those with trials (all and with trials act on the shown hits; the ticks of hidden
-    hits stay and count); "remove the ticked" takes hits out of the queue only (their trials, finals, supports and
-    masks stay and come back with the hit); tick hits to save them. The New trial card shows the hit on display: its
-    fluence and delay, group and label.
+  - Queue: hits sent from Hits, or "+ Add hits…" (a dialog: a selection or group as in Hits, a case, refinement trials
+    all / with trials / without trials; it counts the matches first; quick choices "labelled singles" and "every hit
+    with trials"; added in ascending order); a filter (case, prefix, run, shot) shows part of the queue; trial counts
+    and the final choice per hit; tick all / none / those with trials (all and with trials act on the shown hits; the
+    ticks of hidden hits stay and count); "Remove the ticked" takes hits out of the queue only (their trials, finals,
+    supports and masks stay and come back with the hit); tick hits to save them. The New trial card shows the hit on
+    display: its fluence and delay, group and label.
   - Views: Input = the background-subtracted pattern with an editable pattern mask (bins treated as unknown). Result =
     the object with an editable support, its diffraction |F x|^2 scaled to the input, or the residual
     (I - m) / sqrt(m + 1) (masked bins 0; zoom linked to the input); the mask is edited on the input or the
     diffraction / residual view (one mask). Tools: pan / zoom, brush + / -, polygon + / -, contour (drag vertices,
-    double-click an edge to add one, "apply contour"), grow / shrink by n pixels, undo (button or Ctrl+Z), "clear the
+    double-click an edge to add one, "apply contour"), grow / shrink by n pixels, undo (button or Ctrl+Z), "Clear the
     mask"; a support from the k2rNN output or the shown result by Li threshold or a fraction of the maximum (0.1). The
     mask (red) and support (cyan) shown are the shown result's (a trial's own; on the k2rNN output and k2rNN trials
     your working ones); an edit becomes your working mask / support, and a new trial uses what is shown. "show" hides
@@ -359,15 +371,16 @@ All of them write into one processing: <data directory>/processing/<Processing n
     a k2rNN trial there (tagged b<n>, a red corner triangle). Each binning has its own pattern, working support and
     mask; trials run at the shown binning; a final image at another binning shows the red triangle on every thumbnail.
   - New trial: algorithm = k2rNN (the model with the pattern mask, masked bins unmeasured, min-cut placed, as itself
-    or its twin, whichever is closer to that binning's k2rNN output), "zero outside the support" (the shown output
-    cut to the support, no iterations, e.g. to drop small residues; its fitted ⟨D⟩q / ⟨RF⟩q tell whether the cut still
-    fits the pattern; a child of the shown trial), GPS-R (default), GPS-F, HIO or RAAR; iterations (50); "start from"
-    the shown output's phases (the shown trial becomes the parent) or random phases: "random phase addition range" r
-    (± r x pi; 1 = default, fully random, no parent; 0 = the shown phases only, one seed) and "number of random seeds"
-    (8); "internal error" = R (default) or NLL (every iteration) or fitted ⟨RF⟩q / ⟨D⟩q (every "coherence fit every"
-    = 10 iterations; ~0.3 s per fit and seed); "final object" (several seeds) = the best seed's, or the mean, geometric
-    mean or rank-1 approximation of the "best N" (5), aligned to the best by shift and twin; "save the N objects"
-    (yes; shown in the trial's details); then the algorithm's parameters (schedules as rows) and ShrinkWrap.
+    or its twin, whichever is closer to that binning's k2rNN output), "support cut" (zero outside the support: the
+    shown output cut to the support, no iterations, e.g. to drop small residues; its fitted ⟨D⟩q / ⟨RF⟩q tell whether
+    the cut still fits the pattern; a child of the shown trial), GPS-R (default), GPS-F, HIO or RAAR; iterations (50);
+    "start from" the shown output's phases (the shown trial becomes the parent) or random phases: "random phase
+    addition range" r (± r x pi; 1 = default, fully random, no parent; 0 = the shown phases only, one seed) and
+    "number of random seeds" (8); "internal error" = R (default) or NLL (every iteration) or fitted ⟨RF⟩q / ⟨D⟩q
+    (every "coherence fit every" = 10 iterations; ~0.3 s per fit and seed); "final object" (several seeds) = the best
+    seed's, or the mean, geometric mean or rank-1 approximation of the "best N" (5), aligned to the best by shift and
+    twin; "save the N objects" (yes; shown in the trial's details); then the algorithm's parameters (schedules as
+    rows) and ShrinkWrap.
   - Each seed keeps its iterate with the lowest internal error; the error and its plot are the best seed's (for a
     combined image the N seeds' curves, best in blue: a combined image has no history, its quality is its fitted
     ⟨D⟩q / ⟨RF⟩q). With ShrinkWrap the trial keeps the support of its kept iterate, outlined in yellow under the
@@ -384,12 +397,14 @@ All of them write into one processing: <data directory>/processing/<Processing n
     server restart drops waiting and running trials.
   - Results: the k2rNN output, then the trials as a lineage (children indented, "→ #n"), each with fitted ⟨D⟩q /
     ⟨RF⟩q / sigma, its start, the error curve (red dot: the kept iterate) and "use these parameters"; "use as the final
-    image" (Hits, Groups and the Delay tree then show it); ✕ removes a trial (not while others started from it); "remove
-    all trials of this hit"; removing the final trial makes the k2rNN output final again.
+    image" (Hits, Groups and the Delay tree then show it); ✕ removes a trial (not while others started from it); "Remove
+    all trials of this hit" (at every binning); removing the final trial makes the k2rNN output final again.
   - Save the ticked hits: HDF5, MATLAB, NumPy or PyTorch, one file per hit or one file, FP32, to a directory
     (pre-filled <data directory>/exports; empty: <state>/exports; never overwrites: a time stamp is added): metadata,
-    patterns, masks, support, the final and model images and every trial with its parameters and metrics.
-- Delay tree: "Build the delay tree" uses the labelled singles only (yours and the reference label files') with your
+    patterns, masks, support, the final and k2rNN images and every trial with its parameters and metrics.
+- Delay tree: a basic first overview, not a finished analysis (it may not show what a user looks for: scientific
+  conclusions need an analysis tuned to the data; say so when asked what the tree proves). "Build the delay tree" uses
+  the labelled singles only (yours and the reference label files') with your
   final images where chosen in Refine, else the k2rNN outputs (all at the processing's binning with min-cut
   placement: finals at another binning are Fourier-resampled, so a smaller binning's final keeps its lower
   resolution; thumbnails show the images as the tree uses them; a changed final counts only when the tree is built
@@ -397,15 +412,15 @@ All of them write into one processing: <data directory>/processing/<Processing n
   - "intact singles: shape and orientation" (above the fluences, once): per class-defining descriptor a histogram
     stacked by class with its kernel density (Gaussian, Scott's bandwidth; aspect and |s_k| on log values,
     back-transformed; angles reflected at their range ends, aspect at 1; linear axes) and the boundaries dashed red,
-    in two horizontally scrolling rows. First row: singles of no polygon order (aspect with the isotropic and aspect-bin cuts; elongated singles' long-axis
-    angle 0-90 deg with the sector boundaries), then |s3|, |s4|, |s5|, |s6| of every single with the level an order's
-    upper mode needs (0.31 / 0.19 / 0.12 / 0.09: down to half-rounded k-gons) and the found or a candidate cut; |s5|
-    and |s6| are plotted only, never tested (sharp pentagons / hexagons give only ~0.27 / 0.20, near the noise; a
-    triangle also has a large |s6|). Second row (with a polygon order found): per order the polygons' aspect
-    (second-moment stretch), the regular ones' orientation psi_k and the stretched ones' stretch axis. Singles above
-    the level of an order not found are a possible polygon minority (in other classes). The card shows which classes
-    the unpumped particles fall into and whether an in-plane orientation is preferred (a uniform orientation fills
-    each sector in proportion to its width).
+    in two horizontally scrolling rows. First row: singles of no polygon order (aspect with the isotropic and
+    aspect-bin cuts; elongated singles' long-axis angle 0-90 deg with the sector boundaries), then |s3|, |s4|, |s5|,
+    |s6| of every single with the level an order's upper mode needs (0.31 / 0.19 / 0.12 / 0.09: down to half-rounded
+    k-gons) and the found or a candidate cut; |s5| and |s6| are plotted only, never tested (sharp pentagons / hexagons
+    give only ~0.27 / 0.20, near the noise; a triangle also has a large |s6|). Second row (with a polygon order
+    found): per order the polygons' aspect (second-moment stretch), the regular ones' orientation psi_k and the
+    stretched ones' stretch axis. Singles above the level of an order not found are a possible polygon minority (in
+    other classes). The card shows which classes the unpumped particles fall into and whether an in-plane orientation
+    is preferred (a uniform orientation fills each sector in proportion to its width).
   - Columns: "intact" (fluence 0, no pump), "≤0" (pumped, delays <= 0, pooled), then the delays. A bar chart and a
     table of singles per class and delay (red < 5, orange < 10; example images open the hit).
   - Classes: isotropic (long / short axis < "Tree: isotropic below aspect", 1.1: no defined axis; spheres, rods seen
@@ -500,7 +515,8 @@ All of them write into one processing: <data directory>/processing/<Processing n
     tree once "Use as reference labels" has added the file to the reference label files.
 - Browse... (every directory or file setting): a directory list (with the files for a file setting; a path field,
   Enter; "↑ up"); "+ new folder" makes a folder in the shown one (only inside the configured data, cache, run viewer
-  cache, CSV, state or log directories, or the directory the server was started from, e.g. for the data directory).
+  cache, CSV, state or log directories, the home directory or the directory the server was started from, e.g. for the
+  data directory).
 
 ## Files
 
@@ -531,7 +547,7 @@ All are listed in Pipeline > Steps > "Files..." (see "The steps' state").
   when most shots are backgrounds and speed matters; "⟨D⟩q — all-shot threshold" only to reproduce version 1.0's
   results (e.g. to keep a processing made with version 1.0 current).
 - "Many hits look like backgrounds": the default calls more shots hits by design (a background taken for a hit costs
-  little). Step 6 marks hits without excess photons as non-hits (group -2, "No-excess threshold (sigma)"; changing it
+  little). Step 6 sets hits without excess photons apart (group -2, "No-excess threshold (sigma)"; changing it
   updates step 6 without reconstructing). Label clear backgrounds Non-hit (H): step 5 then runs again with them in the
   pool. Check the White / Dark run labels.
 - "A ring or a particle is in the template" (a background-subtracted pattern shows a negative ring or particle): use
@@ -583,4 +599,4 @@ All are listed in Pipeline > Steps > "Files..." (see "The steps' state").
   too large or too small for the 64 x 64 window in only a few hits: other binnings for them in Refine instead (smaller
   for large objects).
 - Many hits with poor ⟨RF⟩q: check the beam centre (step 2b), the binning (object too large or too small for the
-  window?), the background (step 5), saturation; non-hits without excess photons are already set apart (group -2).
+  window?), the background (step 5), saturation; hits without excess photons are already set apart (group -2).

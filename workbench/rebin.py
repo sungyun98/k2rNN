@@ -1,5 +1,5 @@
 """Other binnings of a hit for the Refine tab: the hit's 512 x 512 pattern at binning b, its run's template at b
-from the same white-background pool as step 5, and the model's reconstruction at b (a new trial).
+from the same background pool as step 5, and the model's reconstruction at b (a new trial).
 
 - The pool: the run's final pool of step 5 (its shot keys; ``pool_keys`` in templates.h5). For an earlier
   processing it is derived again: the step-5 rounds on the run's final window (its runs as stored, their usable shots
@@ -159,7 +159,7 @@ def ring_at(centre, b):
 
 
 def derive_pool(ctx, series, run, dev):
-    """The final white-background pool of a run's window in step 5 ([(series, run, shot)]) and a check: the template from
+    """The final background pool of a run's window in step 5 ([(series, run, shot)]) and a check: the template from
     it against the stored one (relative max difference) and its size against the stored pool size."""
     import h5py
     import torch
@@ -255,7 +255,7 @@ def template_at(ctx, series, run, b, dev, progress=None):
         z = np.load(f, allow_pickle=False)
         if str(z["stamp"]) == stamp:
             return z["template"], json.loads(str(z["info"]))
-    progress and progress("the run's white-background pool (step 5)")
+    progress and progress("the run's background pool (step 5)")
     pool, info = derive_pool(ctx, series, run, dev)
     if not pool:  # step 5 found no background here: no template (nothing subtracted), as in step 6
         one = int(run_meta(ctx["cache_file"](series, run))["shot"][0])
